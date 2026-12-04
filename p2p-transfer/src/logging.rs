@@ -14,6 +14,7 @@
 //! capability, and never `Debug`-print a value that transitively contains one.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Lines kept in the terminal ring buffer.
@@ -26,6 +27,39 @@ const CRATE_TARGET: &str = "p2p_transfer";
 pub type TerminalBuffer = Arc<Mutex<VecDeque<String>>>;
 
 static TERMINAL: OnceLock<TerminalBuffer> = OnceLock::new();
+
+/// Lines ever pushed into the terminal buffer. Bumped while holding the buffer's lock, so
+/// under that lock the newest line is number `GENERATION` and the oldest kept line is
+/// `GENERATION - len + 1`.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// How many lines have been logged to the terminal buffer so far. Cheap (no lock): a UI
+/// that polls the buffer compares it with the last value it saw and skips the copy when
+/// nothing new was logged.
+pub fn terminal_generation() -> u64 {
+    GENERATION.load(Ordering::Acquire)
+}
+
+/// The buffered lines logged after line number `after` (see [`terminal_generation`]),
+/// each with its number, plus the number of the oldest line still buffered. Line numbers
+/// start at 1 and are never reused, so a UI can key rows by them while old lines scroll
+/// off, and copy only what is new.
+pub fn terminal_lines_after(after: u64) -> (u64, Vec<(u64, String)>) {
+    let terminal = terminal_buffer();
+    let Ok(buffer) = terminal.lock() else {
+        return (0, Vec::new());
+    };
+    let newest = GENERATION.load(Ordering::Acquire);
+    let oldest = newest + 1 - buffer.len() as u64;
+    let skip = after.saturating_add(1).saturating_sub(oldest) as usize;
+    let lines = buffer
+        .iter()
+        .enumerate()
+        .skip(skip)
+        .map(|(index, line)| (oldest + index as u64, line.clone()))
+        .collect();
+    (oldest, lines)
+}
 
 /// Handle to the terminal ring buffer. Safe to call before [`init_logging`].
 pub fn terminal_buffer() -> TerminalBuffer {
@@ -115,15 +149,72 @@ impl log::Log for FanOut {
             // arbitrarily expensive and must not block every other thread that logs.
             let line = format!("[{}] {}", record.level(), record.args());
             if let Ok(mut buffer) = self.buffer.lock() {
-                while buffer.len() >= TERMINAL_CAPACITY {
-                    buffer.pop_front();
-                }
-                buffer.push_back(line);
+                push_line(&mut buffer, line);
             }
         }
     }
 
     fn flush(&self) {
         self.inner.flush();
+    }
+}
+
+/// Append to the ring buffer and count the line. The caller holds the buffer's lock.
+fn push_line(buffer: &mut VecDeque<String>, line: String) {
+    while buffer.len() >= TERMINAL_CAPACITY {
+        buffer.pop_front();
+    }
+    buffer.push_back(line);
+    GENERATION.fetch_add(1, Ordering::Release);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_test_terminal_lines_are_numbered_and_read_incrementally() {
+        // The buffer is process-wide and other tests log into it, so hold the lock while
+        // pushing and then look only at the lines this test added.
+        let before = {
+            let terminal = terminal_buffer();
+            let mut buffer = terminal.lock().unwrap();
+            let before = terminal_generation();
+            for n in 0..3 {
+                push_line(&mut buffer, format!("numbered {n}"));
+            }
+            before
+        };
+        let (_, lines) = terminal_lines_after(before);
+        let ours: Vec<_> = lines.iter().take(3).cloned().collect();
+        assert_eq!(
+            ours,
+            [
+                (before + 1, "numbered 0".to_string()),
+                (before + 2, "numbered 1".to_string()),
+                (before + 3, "numbered 2".to_string()),
+            ]
+        );
+        // Asking from the newest line on returns only what came later.
+        let (_, later) = terminal_lines_after(before + 3);
+        assert!(later.iter().all(|(seq, _)| *seq > before + 3));
+
+        // Past capacity the oldest lines scroll off but keep their numbering.
+        let newest = {
+            let terminal = terminal_buffer();
+            let mut buffer = terminal.lock().unwrap();
+            for n in 0..TERMINAL_CAPACITY + 7 {
+                push_line(&mut buffer, format!("filler {n}"));
+            }
+            terminal_generation()
+        };
+        let (oldest, all) = terminal_lines_after(0);
+        assert!(all.len() <= TERMINAL_CAPACITY);
+        assert_eq!(all.first().map(|(seq, _)| *seq), Some(oldest));
+        assert!(oldest > before + 3, "our numbered lines scrolled off");
+        assert!(all.windows(2).all(|pair| pair[1].0 == pair[0].0 + 1));
+        assert!(all
+            .iter()
+            .any(|(seq, line)| *seq == newest && line.starts_with("filler")));
     }
 }

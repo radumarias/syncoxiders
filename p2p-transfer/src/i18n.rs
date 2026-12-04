@@ -179,6 +179,16 @@ messages! {
     WakeLockUnsupported => "wake-lock-unsupported",
     WakeLockActive => "wake-lock-active",
     SendStillAvailable => "send-still-available",
+    ChatLinkTrustWarning => "chat-link-trust-warning",
+    AgentPromptTitle => "agent-prompt-title",
+    AgentPromptBody => "agent-prompt-body",
+    AgentsMenuTitle => "agents-menu-title",
+    AgentsMenuBody => "agents-menu-body",
+    StartARoomForAgents => "start-a-room-for-agents",
+    CopyForAgent => "copy-for-agent",
+    NoLogsYet => "no-logs-yet",
+    BuildLabel => "build-label",
+    BuildCommitTime => "build-commit-time",
 }
 
 impl Msg {

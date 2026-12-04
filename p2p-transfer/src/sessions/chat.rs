@@ -46,6 +46,9 @@ pub struct RoomLinks {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatLine {
+    /// This line's place in the room's history, counting from 0 and never reused, so it
+    /// stays the same while older lines scroll off the capped transcript. UIs key rows by it.
+    pub seq: u64,
     /// `None` for a room notice (someone joined, the room closed).
     pub from: Option<String>,
     pub text: String,
@@ -99,6 +102,8 @@ pub struct ChatSession {
     links: Option<RoomLinks>,
     members: Vec<String>,
     lines: VecDeque<ChatLine>,
+    /// The `seq` of the next line.
+    next_seq: u64,
     status: ChatStatus,
     handle: Option<ChatHandle>,
     for_agents: bool,
@@ -164,6 +169,7 @@ impl ChatSession {
             links: None,
             members: Vec::new(),
             lines: VecDeque::new(),
+            next_seq: 0,
             status: ChatStatus::Starting,
             handle,
             for_agents,
@@ -238,7 +244,9 @@ impl ChatSession {
         if self.lines.len() >= CHAT_TRANSCRIPT {
             self.lines.pop_front();
         }
-        self.lines.push_back(ChatLine { from, text });
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.lines.push_back(ChatLine { seq, from, text });
     }
 
     /// Tell page scripts about `event`, then show it.
@@ -401,6 +409,47 @@ pub fn agent_prompt(link: &str) -> String {
     )
 }
 
+/// The file share links in a chat message, so a UI can show them as attachments.
+///
+/// People and agents swap share links in rooms. Only links to this deployment (`origin`,
+/// e.g. `https://oxfer.app`) that parse as a complete file share (ticket and access code,
+/// not a room) count; anything else stays plain text, so a look-alike link from another
+/// site is never dressed up as an Oxfer file.
+pub fn shared_file_links<'a>(text: &'a str, origin: &str) -> Vec<&'a str> {
+    let origin = origin.trim_end_matches('/');
+    if origin.is_empty() {
+        return Vec::new();
+    }
+    text.split_whitespace()
+        // Sentence punctuation and brackets around a link are not part of it: a valid
+        // fragment ends in the hex access code or another `key=value` token.
+        .map(|word| {
+            word.trim_matches(|c: char| {
+                matches!(
+                    c,
+                    '(' | ')' | '<' | '>' | '"' | '\'' | ',' | '.' | ';' | '!' | '?'
+                )
+            })
+        })
+        .filter(|word| {
+            let Some(rest) = word.strip_prefix(origin) else {
+                return false;
+            };
+            if !rest.starts_with(['/', '#']) {
+                return false;
+            }
+            let Some((_, fragment)) = rest.split_once('#') else {
+                return false;
+            };
+            let params = crate::node::Node::parse_fragment(fragment);
+            !params.chat
+                && params.error.is_none()
+                && params.ticket.is_some()
+                && params.cap.is_some()
+        })
+        .collect()
+}
+
 /// The session's wake callback for chat, from the shared notifier.
 pub(super) fn wake_for(notifier: &super::Notifier) -> Wake {
     let notifier = notifier.clone();
@@ -432,10 +481,7 @@ mod tests {
 
         // A message after the leave keeps both notices: the gap was visible.
         state.apply(left("oz"));
-        state.lines.push_back(ChatLine {
-            from: Some("bot".into()),
-            text: "hi".into(),
-        });
+        state.push_line(Some("bot".into()), "hi".into());
         state.apply(joined("oz"));
         assert_eq!(texts(&state)[2..], ["oz left", "hi", "oz joined"]);
     }
@@ -464,6 +510,67 @@ mod tests {
             agent_prompt("https://example.dev/preview/index.html#chat&endpointabc&cap=00ff");
         assert!(prompt.contains("curl -fsSLO 'https://example.dev/preview/oxfer-agent.mjs' &&"));
         assert!(prompt.contains("everything else: https://example.dev/preview/llms.txt"));
+    }
+
+    #[test]
+    fn local_test_chat_line_ids_survive_the_transcript_cap() {
+        let mut state = ChatSession::new(0, ChatRole::Host, None, false);
+        for n in 0..CHAT_TRANSCRIPT + 3 {
+            state.push_line(Some("oz".into()), format!("line {n}"));
+        }
+        let lines = state.snapshot().lines;
+        assert_eq!(lines.len(), CHAT_TRANSCRIPT);
+        // The three oldest scrolled off; every survivor kept the id it was born with.
+        assert_eq!(lines[0].seq, 3);
+        assert_eq!(lines[0].text, "line 3");
+        assert!(lines.windows(2).all(|pair| pair[1].seq == pair[0].seq + 1));
+
+        // Taking back a leave notice on rejoin removes a line without renumbering the rest.
+        state.apply(ChatEvent::Left { name: "oz".into() });
+        let before = state.snapshot().lines.last().unwrap().seq;
+        state.apply(ChatEvent::Joined { name: "oz".into() });
+        let after = state.snapshot().lines;
+        assert!(after.iter().all(|line| line.seq < before));
+        state.push_line(None, "next".into());
+        assert_eq!(state.snapshot().lines.last().unwrap().seq, before + 1);
+    }
+
+    fn offline_ticket() -> iroh_tickets::endpoint::EndpointTicket {
+        let id = iroh::SecretKey::generate().public();
+        iroh_tickets::endpoint::EndpointTicket::new(
+            iroh::EndpointAddr::new(id).with_relay_url("https://relay.example".parse().unwrap()),
+        )
+    }
+
+    #[test]
+    fn local_test_shared_file_links_finds_this_sites_share_links_only() {
+        use crate::node::Node;
+        let ticket = offline_ticket();
+        let cap = [7u8; crate::protocol::CAP_LEN];
+        let share = Node::link("https://oxfer.app/", &ticket, &cap, false);
+        let room = Node::chat_link("https://oxfer.app/", &ticket, &cap, false);
+        let elsewhere = Node::link("https://oxfer.app.evil.example/", &ticket, &cap, false);
+
+        let text = format!("here you go ({share}). Also {room} and {elsewhere}");
+        assert_eq!(
+            shared_file_links(&text, "https://oxfer.app"),
+            [share.as_str()]
+        );
+        // A trailing slash on the origin, and a sub-path deployment, still match.
+        assert_eq!(
+            shared_file_links(&share, "https://oxfer.app/"),
+            [share.as_str()]
+        );
+        let nested = Node::link("https://oxfer.app/preview/", &ticket, &cap, false);
+        assert_eq!(
+            shared_file_links(&nested, "https://oxfer.app"),
+            [nested.as_str()]
+        );
+        // A damaged link (no access code), a bare origin and no origin find nothing.
+        let damaged = share.split("&cap=").next().unwrap();
+        assert!(shared_file_links(damaged, "https://oxfer.app").is_empty());
+        assert!(shared_file_links("https://oxfer.app/#", "https://oxfer.app").is_empty());
+        assert!(shared_file_links(&share, "").is_empty());
     }
 
     #[test]
