@@ -7,7 +7,7 @@
 
 use dioxus::prelude::*;
 use p2p_transfer::i18n::Msg;
-use p2p_transfer::sessions::{PickedFile, Platform as _, WakeLock, WebPlatform};
+use p2p_transfer::sessions::{Intent, PickedFile, Platform as _, WakeLock, WebPlatform};
 use p2p_transfer::theme::{css_variables, Theme};
 use wasm_bindgen::JsCast as _;
 
@@ -19,6 +19,7 @@ mod chat;
 mod copies;
 mod diags;
 mod home;
+mod logs;
 mod receive;
 mod send;
 
@@ -29,6 +30,7 @@ const FILE_INPUT_ID: &str = "oxfer-file-input";
 pub fn App() -> Element {
     let core = use_core_provider();
     use_appearance_provider();
+    logs::use_log_panel_provider();
     let router = use_route_sync(core);
     let snap = core.snap();
     let can_pick = snap.read().can_pick_files;
@@ -83,6 +85,7 @@ pub fn App() -> Element {
             Header {}
             main { id: "main", tabindex: "-1", class: "content", {screen} }
             Footer {}
+            logs::LogBar {}
         }
         FileInput {}
     }
@@ -127,8 +130,62 @@ fn Header() -> Element {
                     }
                 }
             }
+            AgentsMenu {}
             AppearanceMenu {}
         }
+    }
+}
+
+/// "For agents": start a room for AI agents, or copy the open room's agent prompt.
+#[component]
+fn AgentsMenu() -> Element {
+    let core = use_core();
+    let snap = core.snap();
+    let snap = snap.read();
+    let agent_link = snap
+        .chat
+        .as_ref()
+        .and_then(|chat| chat.links.as_ref())
+        .map(|links| links.agent.as_str().to_string());
+    // Like the file picker, never offered over a running receive: opening a room replaces
+    // the activity and would drop the download.
+    let can_start = !snap.preparing && !snap.receive.as_ref().is_some_and(|r| r.progress.is_some());
+    rsx! {
+        details { id: "agents-menu", class: "menu",
+            summary { "For agents" }
+            div { class: "menu-panel agents-panel",
+                strong { {Msg::AgentsMenuTitle.text()} }
+                p { class: "small muted", {Msg::AgentsMenuBody.text()} }
+                if let Some(link) = agent_link {
+                    CopyButton {
+                        text: p2p_transfer::sessions::chat::agent_prompt(&link),
+                        label: Msg::CopyForAgent.text(),
+                        class: "primary small",
+                    }
+                } else {
+                    button {
+                        r#type: "button",
+                        class: "button primary small",
+                        disabled: !can_start,
+                        onclick: move |_| {
+                            close_menu("agents-menu");
+                            core.dispatch(Intent::HostChat { for_agents: true });
+                        },
+                        {Msg::StartARoomForAgents.text()}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Fold a `<details>` menu away after its action ran.
+fn close_menu(id: &str) {
+    if let Some(menu) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(id))
+    {
+        let _ = menu.remove_attribute("open");
     }
 }
 
@@ -222,6 +279,38 @@ fn NotFound() -> Element {
 }
 
 // ── Shared widgets ───────────────────────────────────────────────────────────
+
+fn element(id: &str) -> Option<web_sys::Element> {
+    web_sys::window()?.document()?.get_element_by_id(id)
+}
+
+/// Whether a scrolled list is at (or within a line of) its end, so new content should
+/// keep it there.
+pub fn near_bottom(id: &str) -> bool {
+    element(id).is_none_or(|list| {
+        list.scroll_top() + f64::from(list.client_height())
+            >= f64::from(list.scroll_height()) - 32.0
+    })
+}
+
+pub fn scroll_to_bottom(id: &str) {
+    if let Some(list) = element(id) {
+        list.set_scroll_top(f64::from(list.scroll_height()));
+    }
+}
+
+pub fn focus_element(id: &str) {
+    if let Some(input) = element(id).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+        let _ = input.focus();
+    }
+}
+
+/// The main pointer is a finger (a phone or tablet): no hover, and an on-screen keyboard.
+pub fn coarse_pointer() -> bool {
+    web_sys::window()
+        .and_then(|w| w.match_media("(pointer: coarse)").ok().flatten())
+        .is_some_and(|query| query.matches())
+}
 
 /// The one hidden `<input type=file>`; [`PickButton`]s click it inside their own click
 /// handler, so the browser sees the user gesture.

@@ -81,7 +81,7 @@ routes stream bounded chunks and are required for larger downloads.
 - `src/i18n.rs` + `locales/<lang>/oxfer.ftl` — user-facing copy shared by every UI, in Fluent.
   `Msg::X.text()` / `Msg::X.with(&[("name", &value)])`; add the id to `locales/en/oxfer.ftl`
   and the `messages!` list together (a test fails if they drift). Move a sentence here when a second
-  UI needs it (61 are shared so far; UI-only copy may stay literal); a new language is a new `.ftl` plus a `Locale` variant.
+  UI needs it (71 are shared so far; UI-only copy may stay literal); a new language is a new `.ftl` plus a `Locale` variant.
 - `src/app.rs` — the egui adapter (feature `egui-ui`, on by default): theme,
   layout, rendering and view state only (copied flags, focus, open panels,
   native file dialogs). It holds no transfer, retry or session logic.
@@ -95,7 +95,9 @@ routes stream bounded chunks and are required for larger downloads.
   refreshed on `Notifier` changes (10 Hz while `live`); `route.rs` is a path router
   (`/`, `/send`, `/receive`, `/chat`, `/copies`, `/diags`) that never parses, logs or
   rewrites the fragment and keeps route and `Activity` in step; `screens/` are
-  components; `assets/oxfer.css` is the base CSS over the generated variables. The
+  components (`screens/logs.rs` is the collapsible log terminal; it polls
+  `logging::terminal_buffer`, which has no change notification); `assets/oxfer.css` is the
+  base CSS over the generated variables, including the theme backdrops. The
   core runs with `manage_history: false`. Dispatch Save and the file picker
   synchronously inside the click handler (transient activation).
 - `src/node.rs` — iroh `Node`, endpoint ticket links, capability authorization,

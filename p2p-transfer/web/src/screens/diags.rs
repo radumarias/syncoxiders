@@ -1,13 +1,17 @@
+//! Network diagnostics (`/diags`, see `docs/diagnostics.md`): local relay checks, the paired
+//! peer test, and a report to copy. The checks themselves run in the session core.
+
 use dioxus::prelude::*;
 use p2p_transfer::i18n::Msg;
 use p2p_transfer::sessions::{DiagnosticsIntent, Intent};
 
-use super::{home::ActiveShare, CopyButton};
+use super::{home::ActiveShare, logs::use_log_panel, CopyButton};
 use crate::core::use_core;
 
 #[component]
 pub fn Diags() -> Element {
     let core = use_core();
+    let logs = use_log_panel();
     let snap = core.snap();
     let snap = snap.read();
     let Some(diag) = snap.diagnostics.clone() else {
@@ -22,6 +26,8 @@ pub fn Diags() -> Element {
         section { class: "card", aria_labelledby: "diag-title", aria_busy: diag.running || diag.busy,
             h1 { id: "diag-title", {Msg::NetworkDiagnostics.text()} }
             p { {Msg::DiagCompareReports.text()} }
+
+            h2 { "Peer test" }
             if let Some(session) = &diag.session {
                 p { class: "mono", {Msg::DiagSessionId.with(&[("session", &session)])} }
             }
@@ -51,18 +57,39 @@ pub fn Diags() -> Element {
             if let Some(completed) = diag.completed {
                 p { {Msg::DiagIncomingPings.with(&[("completed", &completed)])} }
             }
+
+            h2 { "Local checks" }
             p { {Msg::DiagLocalLinkNote.text()} }
             p { class: "mono wrap", {diag.local_link.clone()} }
             CopyButton { text: diag.local_link.clone(), label: Msg::CopyLocalChecksLink.text(), class: "outline" }
             if diag.running {
                 p { role: "status", class: "busy", {Msg::DiagRelayTesting.text()} }
+                // The core reports no fraction, so the bar is indeterminate.
+                progress { class: "progress", aria_label: "Running local checks" }
             } else {
-                button { r#type: "button", class: "button outline", onclick: run(DiagnosticsIntent::RunChecks), {Msg::RunChecksAgain.text()} }
+                div { class: "actions",
+                    button { r#type: "button", class: "button outline", onclick: run(DiagnosticsIntent::RunChecks), {Msg::RunChecksAgain.text()} }
+                }
             }
+
             if let Some(full) = diag.full_report() {
+                h2 { "Report" }
                 p { {Msg::DiagReportReview.text()} }
-                CopyButton { text: full.clone(), label: "Copy report", class: "outline" }
-                pre { class: "report", {full} }
+                div { class: "actions",
+                    CopyButton { text: full.clone(), label: "Copy report", class: "primary" }
+                    button {
+                        r#type: "button",
+                        class: "button outline",
+                        onclick: move |_| logs.show(),
+                        "Show logs"
+                    }
+                }
+                details { class: "technical",
+                    summary { "Technical details" }
+                    pre { class: "report", {full} }
+                    p { class: "meta", {Msg::BuildLabel.with(&[("label", &p2p_transfer::BUILD_LABEL)])} }
+                    p { class: "meta", {Msg::BuildCommitTime.with(&[("time", &p2p_transfer::BUILD_COMMITTED_AT)])} }
+                }
             }
         }
     }
