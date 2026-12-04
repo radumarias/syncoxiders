@@ -22,6 +22,47 @@ body {
   overscroll-behavior: none;
 }
 
+/* Theme backdrops, painted on the page fill beneath everything (cards are opaque, so it
+   shows in the gutters). Same rules as egui's `paint_backdrop`: Phosphor light is
+   line-printer green-bar paper, Phosphor dark a vector-display wireframe floor. Static, so
+   there is no motion to reduce. */
+body::before {
+  content: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* Green bar: three 18-point printer lines per band, alternating with plain paper. */
+:root[data-theme="phosphor"] body::before {
+  content: "";
+  background: repeating-linear-gradient(to bottom, var(--surface) 0 54px, transparent 54px 108px);
+}
+/* Vector floor: a grid laid on the floor below a horizon at 45%, receding into the
+   distance and fading out toward it. */
+:root[data-theme="phosphor"][data-mode="dark"] body::before {
+  inset: 45% -50% 0;
+  background:
+    linear-gradient(to bottom, var(--outline-var) 1px, transparent 1px) 0 0 / 100% 56px,
+    linear-gradient(to right, var(--outline-var) 1px, transparent 1px) 50% 0 / 56px 100%;
+  transform: perspective(240px) rotateX(58deg);
+  transform-origin: 50% 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  mask-image: linear-gradient(to bottom, transparent, #000 45%);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="phosphor"]:not([data-mode="light"]) body::before {
+    inset: 45% -50% 0;
+    background:
+      linear-gradient(to bottom, var(--outline-var) 1px, transparent 1px) 0 0 / 100% 56px,
+      linear-gradient(to right, var(--outline-var) 1px, transparent 1px) 50% 0 / 56px 100%;
+    transform: perspective(240px) rotateX(58deg);
+    transform-origin: 50% 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%);
+    mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  }
+}
+
 #main { outline: none; }
 
 .page {
@@ -93,8 +134,8 @@ nav { order: 3; flex: 1 1 100%; min-width: 0; }
 .nav-link.active { color: var(--on-surface); background: var(--surface-high); font-weight: 600; }
 .nav-link[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 
-.appearance { position: relative; }
-.appearance summary {
+.appearance, .menu { position: relative; }
+.appearance summary, .menu summary {
   min-height: 40px;
   display: inline-flex;
   align-items: center;
@@ -103,7 +144,7 @@ nav { order: 3; flex: 1 1 100%; min-width: 0; }
   color: var(--on-surface-var);
   border-radius: min(var(--r-control), var(--r-cap));
 }
-.appearance-panel {
+.appearance-panel, .menu-panel {
   position: absolute;
   right: 0;
   z-index: 10;
@@ -116,6 +157,14 @@ nav { order: 3; flex: 1 1 100%; min-width: 0; }
   border: 1px solid var(--outline-var);
   border-radius: var(--r-card);
 }
+.agents-panel { width: min(340px, calc(100vw - 32px)); }
+/* Phones: brand and both menus share the first row. */
+@media (max-width: 639px) {
+  .header { column-gap: 4px; }
+  .appearance summary, .menu summary { padding: 0 8px; }
+  .wordmark { height: 18px; }
+}
+.agents-panel p { margin: 0; }
 
 .footer {
   display: flex;
@@ -151,17 +200,17 @@ nav { order: 3; flex: 1 1 100%; min-width: 0; }
   letter-spacing: 0.04em;
 }
 .pill.ok { color: var(--secondary); }
-/* Chat participants: the colour is the theme's `--member-N`, picked by `member_slot`. */
+/* Chat participants: the colour is the theme's `--member-N`, picked by `member_slot`;
+   you are always the primary colour. Used by roster pills and transcript names. */
 .pill.member { box-shadow: inset 0 0 0 1px currentColor; }
-.pill.member[data-you] { color: var(--primary); }
-.pill.member[data-member="0"] { color: var(--member-0); }
-.pill.member[data-member="1"] { color: var(--member-1); }
-.pill.member[data-member="2"] { color: var(--member-2); }
-.pill.member[data-member="3"] { color: var(--member-3); }
-.pill.member[data-member="4"] { color: var(--member-4); }
-.pill.member[data-member="5"] { color: var(--member-5); }
-.pill.member[data-member="6"] { color: var(--member-6); }
-.pill.member[data-you][data-member] { color: var(--primary); }
+:is(.member, .from)[data-member="0"] { color: var(--member-0); }
+:is(.member, .from)[data-member="1"] { color: var(--member-1); }
+:is(.member, .from)[data-member="2"] { color: var(--member-2); }
+:is(.member, .from)[data-member="3"] { color: var(--member-3); }
+:is(.member, .from)[data-member="4"] { color: var(--member-4); }
+:is(.member, .from)[data-member="5"] { color: var(--member-5); }
+:is(.member, .from)[data-member="6"] { color: var(--member-6); }
+:is(.member, .from)[data-you] { color: var(--primary); }
 
 .steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 @media (min-width: 640px) { .steps { grid-template-columns: repeat(3, 1fr); } }
@@ -180,8 +229,62 @@ nav { order: 3; flex: 1 1 100%; min-width: 0; }
 .copy { flex-direction: column; align-items: stretch; }
 .file-name { font-weight: 600; overflow-wrap: anywhere; }
 .members { display: flex; flex-wrap: wrap; gap: 6px; }
-.messages { display: grid; gap: 6px; max-height: 50dvh; overflow-y: auto; }
-.message .from { color: var(--primary); }
+.messages {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 200px;
+  max-height: 55dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  background: var(--surface-lowest);
+  border: 1px solid var(--outline-var);
+  border-radius: min(10px, var(--r-cap));
+}
+/* Off-screen lines skip layout and paint: the browser virtualises the (capped) transcript. */
+.messages > li { content-visibility: auto; contain-intrinsic-size: auto 1.5em; }
+.message { overflow-wrap: anywhere; }
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 360px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--outline-var);
+  border-radius: min(16px, var(--r-cap));
+  background: var(--surface);
+  color: var(--on-surface);
+  text-decoration: none;
+}
+.attachment:hover { border-color: var(--primary); }
+.attachment-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: min(18px, var(--r-cap));
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+.attachment-text { display: grid; }
+
+.agent-prompt {
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--surface-lowest);
+  border: 1px solid var(--outline-var);
+  border-radius: min(10px, var(--r-cap));
+}
+.agent-prompt h2 { display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.agent-prompt-icon { color: var(--secondary); }
+.agent-prompt .actions { margin: 8px 0; }
+.prompt-text summary, .technical summary { cursor: pointer; color: var(--on-surface-var); min-height: 40px; display: flex; align-items: center; }
+.technical { margin-top: 12px; }
 .notice, .messages .notice { color: var(--on-surface-var); font-style: italic; }
 
 /* ── Text ──────────────────────────────────────────────────────────────── */
@@ -268,7 +371,21 @@ input:not([type="checkbox"]), select {
 }
 input.mono { font-family: var(--font-mono); font-size: 0.9rem; }
 .link-form, .link-box { display: grid; gap: 8px; margin: 8px 0; }
-.composer { display: flex; gap: 8px; margin: 12px 0; }
+/* Pinned to the bottom of the screen while the room scrolls. With
+   `interactive-widget=resizes-content` the viewport shrinks for a phone keyboard, so the
+   composer sits right above it. */
+.composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  margin: 12px -20px;
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface-low);
+  border-top: 1px solid var(--outline-var);
+}
+.composer .button { flex: none; }
 .check { display: flex; gap: 10px; align-items: center; min-height: var(--tap); }
 .check input { width: 22px; height: 22px; accent-color: var(--primary); }
 
@@ -278,6 +395,48 @@ input.mono { font-family: var(--font-mono); font-size: 0.9rem; }
   margin: 8px 0 4px;
   accent-color: var(--secondary);
 }
+
+/* ── Log terminal ──────────────────────────────────────────────────────── */
+
+.logbar {
+  border-top: 1px solid var(--outline-var);
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+.logbar summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: var(--tap);
+  padding: 0 var(--gap);
+  cursor: pointer;
+  list-style: none;
+}
+.logbar summary::-webkit-details-marker { display: none; }
+.logbar-title { flex: none; color: var(--secondary); }
+.logbar-last {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--outline);
+}
+@media (max-width: 619px) { .logbar-last { display: none; } }
+.logbar-body { padding: 0 var(--gap) 12px; }
+.logbar-body .meta { margin: 0; color: var(--secondary); }
+.log-lines {
+  max-height: 40dvh;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 8px;
+  list-style: none;
+  background: var(--surface-lowest);
+  border-radius: min(var(--r-control), var(--r-cap));
+  color: var(--on-surface-var);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+.log-lines li { white-space: pre-wrap; overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-size: auto 1.1em; }
 
 /* ── Accessibility ─────────────────────────────────────────────────────── */
 
