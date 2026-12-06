@@ -32,6 +32,7 @@ jobs:
   scan:
     name: pqcscope
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
@@ -57,8 +58,13 @@ jobs:
           # Inventory only: the SARIF step is the gate, and "none" never fails.
           fail-on: none
 
+      # Only a whole-repository scan goes to code scanning. A scan of a
+      # subdirectory reports paths relative to that subdirectory, and code
+      # scanning reads them as relative to the repository root; under the same
+      # category it would also replace the full results. Subdirectory scans
+      # are still uploaded as artifacts below.
       - name: Upload SARIF to code scanning
-        if: ${{ !cancelled() && hashFiles('pqcscope.sarif') != '' }}
+        if: ${{ !cancelled() && (inputs.path || '.') == '.' && hashFiles('pqcscope.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: pqcscope.sarif
