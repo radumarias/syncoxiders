@@ -4,7 +4,7 @@ name: pqcscope scan
 on:
   pull_request:
   push:
-    branches: [main] # change if the default branch is not main
+    branches: [main]
   workflow_dispatch:
     inputs:
       path:
@@ -22,6 +22,12 @@ permissions:
   contents: read
   security-events: write
 
+# A newer run for the same pull request or branch cancels the older one.
+# Manual runs each get their own group, so nothing cancels them.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   scan:
     name: pqcscope
@@ -34,7 +40,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Scan (SARIF)
-        id: sarif
         uses: radumarias/pqcscope@main
         with:
           path: ${{ inputs.path || '.' }}
@@ -43,23 +48,24 @@ jobs:
           fail-on: ${{ inputs.fail-on || 'high' }}
 
       - name: Scan (CycloneDX CBOM)
-        if: always()
+        if: ${{ !cancelled() }}
         uses: radumarias/pqcscope@main
         with:
           path: ${{ inputs.path || '.' }}
           format: cbom
           output: pqcscope.cdx.json
-          fail-on: ${{ inputs.fail-on || 'high' }}
+          # Inventory only: the SARIF step is the gate, and "none" never fails.
+          fail-on: none
 
       - name: Upload SARIF to code scanning
-        if: always() && hashFiles('pqcscope.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        if: ${{ !cancelled() && hashFiles('pqcscope.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: pqcscope.sarif
           category: pqcscope
 
       - name: Upload reports as artifacts
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: pqcscope-reports
