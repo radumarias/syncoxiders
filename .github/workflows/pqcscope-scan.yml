@@ -1,0 +1,69 @@
+# Apache-2.0. Adapted from radumarias/pqcscope for use in another repository.
+name: pqcscope scan
+
+on:
+  pull_request:
+  push:
+    branches: [main] # change if the default branch is not main
+  workflow_dispatch:
+    inputs:
+      path:
+        description: Path to scan, relative to the repository root ("." scans everything)
+        required: false
+        default: "."
+      fail-on:
+        description: Fail the job on findings at or above this severity
+        required: false
+        default: high
+        type: choice
+        options: [low, medium, high]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    name: pqcscope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Scan (SARIF)
+        id: sarif
+        uses: radumarias/pqcscope@main
+        with:
+          path: ${{ inputs.path || '.' }}
+          format: sarif
+          output: pqcscope.sarif
+          fail-on: ${{ inputs.fail-on || 'high' }}
+
+      - name: Scan (CycloneDX CBOM)
+        if: always()
+        uses: radumarias/pqcscope@main
+        with:
+          path: ${{ inputs.path || '.' }}
+          format: cbom
+          output: pqcscope.cdx.json
+          fail-on: ${{ inputs.fail-on || 'high' }}
+
+      - name: Upload SARIF to code scanning
+        if: always() && hashFiles('pqcscope.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: pqcscope.sarif
+          category: pqcscope
+
+      - name: Upload reports as artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pqcscope-reports
+          path: |
+            pqcscope.sarif
+            pqcscope.cdx.json
+          if-no-files-found: warn
