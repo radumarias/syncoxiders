@@ -40,9 +40,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Later steps take an existing report file as proof that this run's scan
-      # wrote it, so delete any copy that came with the checkout (also after a
-      # checkout that failed part-way).
+      # Later steps take a report file as proof that this run's scan wrote it,
+      # so delete any tracked copy, even after a checkout that failed part-way.
       - name: Remove checked-in reports
         if: ${{ !cancelled() }}
         run: rm -rf pqcscope.sarif pqcscope.cdx.json
@@ -55,8 +54,8 @@ jobs:
           output: pqcscope.sarif
           fail-on: ${{ inputs.fail-on || 'high' }}
 
-      # Skipped when the SARIF scan wrote no report (failed checkout, build or
-      # path), because this scan would only fail the same way.
+      # Skipped when the SARIF scan wrote no report: this scan would repeat the
+      # build or path failure, or inventory a checkout that failed.
       - name: Scan (CycloneDX CBOM)
         if: ${{ !cancelled() && hashFiles('pqcscope.sarif') != '' }}
         uses: radumarias/pqcscope@main
