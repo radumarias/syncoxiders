@@ -1,0 +1,92 @@
+# Apache-2.0. Adapted from radumarias/pqcscope for use in another repository.
+name: pqcscope scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      path:
+        description: Path to scan, relative to the repository root ("." scans everything; any other path skips the code scanning upload)
+        required: false
+        default: "."
+      fail-on:
+        description: Fail the job on findings at or above this severity
+        required: false
+        default: high
+        type: choice
+        options: [low, medium, high]
+
+permissions:
+  contents: read
+  security-events: write
+
+# A newer run for the same pull request or branch cancels the older one.
+# Manual runs each get their own group, so nothing cancels them.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: pqcscope
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      # No later step needs git credentials, so the token is not left in
+      # .git/config while a scanner built from another repository runs.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Later steps take a report file as proof that this run's scan wrote it,
+      # so delete any tracked copy, even after a checkout that failed part-way.
+      - name: Remove checked-in reports
+        if: ${{ !cancelled() }}
+        run: rm -rf pqcscope.sarif pqcscope.cdx.json
+
+      - name: Scan (SARIF)
+        uses: radumarias/pqcscope@main
+        with:
+          path: ${{ inputs.path || '.' }}
+          format: sarif
+          output: pqcscope.sarif
+          fail-on: ${{ inputs.fail-on || 'high' }}
+
+      # Skipped when the SARIF scan wrote no report: this scan would repeat the
+      # build or path failure, or inventory a checkout that failed.
+      - name: Scan (CycloneDX CBOM)
+        if: ${{ !cancelled() && hashFiles('pqcscope.sarif') != '' }}
+        uses: radumarias/pqcscope@main
+        with:
+          path: ${{ inputs.path || '.' }}
+          format: cbom
+          output: pqcscope.cdx.json
+          # Inventory only: the SARIF step is the gate, and "none" never fails
+          # on findings.
+          fail-on: none
+
+      # Whole-repository scans only: a subdirectory scan reports paths relative
+      # to that subdirectory, so code scanning would attach alerts to the wrong
+      # files and replace the full results under the same category.
+      - name: Upload SARIF to code scanning
+        if: ${{ !cancelled() && (inputs.path || '.') == '.' && hashFiles('pqcscope.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: pqcscope.sarif
+          category: pqcscope
+
+      - name: Upload reports as artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pqcscope-reports
+          path: |
+            pqcscope.sarif
+            pqcscope.cdx.json
+          if-no-files-found: warn
