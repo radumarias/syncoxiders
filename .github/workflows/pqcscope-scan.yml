@@ -40,6 +40,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Later steps take an existing report file as proof that this run's scan
+      # wrote it, so delete any copy that came with the checkout (also after a
+      # checkout that failed part-way).
+      - name: Remove checked-in reports
+        if: ${{ !cancelled() }}
+        run: rm -rf pqcscope.sarif pqcscope.cdx.json
+
       - name: Scan (SARIF)
         uses: radumarias/pqcscope@main
         with:
