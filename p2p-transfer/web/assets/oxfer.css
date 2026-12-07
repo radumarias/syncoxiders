@@ -693,7 +693,7 @@ a { color: var(--primary); }
 }
 .button.small { min-height: 36px; padding: 0 12px; font-size: 0.85rem; }
 .button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-/* Secondary actions (Radu): a bordered button on the card surface. */
+/* Secondary actions: a bordered button on the card surface. */
 .button.outline { background: var(--surface-lowest); border-color: var(--outline); color: var(--on-surface); }
 .button.danger { color: var(--error); border-color: var(--error); }
 .button:hover:not(:disabled) { filter: brightness(1.08); }
@@ -724,7 +724,7 @@ input.mono { font-family: var(--font-mono); font-size: 0.9rem; }
   accent-color: var(--secondary);
 }
 
-/* ── Receive (Radu) ────────────────────────────────────────────────────── */
+/* ── Receive ───────────────────────────────────────────────────────────── */
 /* Receive screen for #68. Classes are prefixed `receive-`. Cards reflow on the
    width of the main area (`@container frame-main`); only the pinned action bar
    follows the viewport, because it has to match the phone tab bar of the frame. */
@@ -741,6 +741,14 @@ input.mono { font-family: var(--font-mono); font-size: 0.9rem; }
 .receive-head { margin-bottom: 0; }
 
 .receive-link { max-width: 640px; }
+.receive-resume {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.receive-resume p { margin: 0; }
+.receive-resume p + p { margin-top: 4px; }
 .receive-tip { display: none; margin: 4px 0 0; }
 @media (hover: hover) and (pointer: fine) {
   .receive-tip { display: block; }
@@ -814,6 +822,61 @@ input.mono { font-family: var(--font-mono); font-size: 0.9rem; }
     padding: 0;
     background: none;
   }
+}
+
+/* ── Copies ────────────────────────────────────────────────────────────── */
+/* Copies screen for #68. Classes are prefixed `copies-`. Each saved transfer is
+   a card; cards sit two across once the main area is wide enough
+   (`@container frame-main`). On phones every action is full width. */
+
+.copies-page { display: flex; flex-direction: column; gap: var(--gap); width: 100%; max-width: 1100px; margin: 0 auto; }
+.title-row.copies-head { margin-bottom: 0; }
+.copies-intro { margin: 0; max-width: 70ch; }
+.copies-locked { margin: 0; }
+.copies-empty { display: grid; justify-items: start; gap: 12px; }
+.copies-empty p { margin: 0; }
+
+.copies.copies-list { display: grid; gap: var(--gap); margin: 0; }
+.copies.copies-list:empty { display: none; }
+@container frame-main (min-width: 760px) {
+  .copies.copies-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+.copies-entry { display: grid; gap: 8px; min-width: 0; }
+.copies-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.copies-entry-title { flex: 1; min-width: 0; margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.copies-unfinished { color: var(--on-surface-var); }
+.copies-entry-total { margin: 0; }
+
+.copies-files { margin: 4px 0 0; padding: 0; list-style: none; }
+.copies-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.copies-file-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: min(12px, var(--r-cap));
+  background: var(--surface-high);
+  color: var(--on-surface-var);
+}
+.copies-file-text { display: grid; flex: 1 1 160px; gap: 2px; min-width: 0; }
+.copies-file-text .progress { margin: 4px 0 2px; }
+.copies-file-ok { color: var(--secondary); }
+
+.copies-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.copies-confirm { flex: 1 1 100%; margin: 0; font-weight: 600; }
+
+@media (max-width: 599.98px) {
+  .copies-actions { flex-direction: column; align-items: stretch; }
+  .copies-actions .button, .copies-file .copies-download { width: 100%; }
 }
 
 /* ── Accessibility ─────────────────────────────────────────────────────── */

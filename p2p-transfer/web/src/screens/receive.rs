@@ -120,16 +120,34 @@ pub fn Receive() -> Element {
                     onclick: move |_| seen.set((Some(receive_id), received_count)),
                     "Done"
                 }
+                // "Share / Save to Files…" (mockup): handing the saved files to the OS
+                // with Web Share is #71. With approval it would be the primary button
+                // here, before Done.
             },
             false,
         ),
         (None, false) => (
             rsx! {
                 div { class: "card receive-link",
+                    if receive.resuming {
+                        // Opened from Copies → Continue download.
+                        // COULD BE BETTER, with reviewer approval: opening the link starts a
+                        // fresh receive in the core (open_link in src/sessions/mod.rs), which
+                        // drops this receive's keep-a-copy choice. Carrying it over there
+                        // would make the second instruction below unnecessary.
+                        div { class: "receive-resume", role: "status",
+                            p { strong { "Continuing a saved copy." } }
+                            p {
+                                "Paste the sender's link, or a new link to the same files. Before you save, keep “Keep a copy here” ticked: the download then continues where it stopped."
+                            }
+                        }
+                    }
                     LinkForm { input: receive.input.as_str().to_string() }
                     p { class: "muted small receive-tip",
                         "Tip: press Ctrl+V (⌘V on a Mac) anywhere on this page to open a copied link."
                     }
+                    // Scan QR (optional in #68): needs the same QR crate as Send's QR code
+                    // (question 2 in the PR). With approval a camera button would go here.
                 }
             },
             rsx! {},
@@ -430,6 +448,9 @@ fn Transfer(
             section { class: "card receive-notice", aria_labelledby: "receive-notice-title",
                 h2 { id: "receive-notice-title", "Connection lost, trying again" }
                 p { "Trying again ({attempt} of {max_attempts}). Keep the sender's tab open. We'll try to continue where we stopped." }
+                // "Retry now" (mockup): the core has no intent that skips the backoff wait;
+                // reconnecting at once when the page returns to the foreground is #72.
+                // With that intent, a primary button would go here, next to Cancel.
             }
             section { class: "card receive-help", aria_labelledby: "receive-help-title",
                 h2 { id: "receive-help-title", "If the sender closed their tab" }
@@ -552,6 +573,8 @@ fn Verified(files: Vec<ReceivedFile>) -> Element {
                         span { class: "file-name", {file.name.clone()} }
                         span { class: "meta", {format_size(file.size)} }
                         span { class: "meta receive-file-where", {file.location.clone()} }
+                        // Per-file Share (mockup): Web Share for saved files is #71. With
+                        // approval a labelled "Share {name}" icon button would go here.
                     }
                 }
             }
