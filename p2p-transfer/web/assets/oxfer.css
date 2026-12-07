@@ -50,7 +50,7 @@ h3 { font-size: 1rem; }
 p { margin: 0 0 10px; }
 a { color: var(--primary); }
 
-/* ── Frame (Emi) ───────────────────────────────────────────────────────── */
+/* ── Frame ─────────────────────────────────────────────────────────────── */
 /* App frame for #68: header, responsive navigation, appearance, footer and the
    drop prompt. Classes are prefixed `frame-`. Mobile first:
      < 600px    top bar + bottom tab bar (Home, Send, Receive, Copies, More)
@@ -89,14 +89,16 @@ a { color: var(--primary); }
   border-radius: min(var(--r-control), var(--r-cap));
 }
 .frame-mark { display: block; width: 32px; height: 32px; }
+.frame-mark svg { display: block; width: 100%; height: 100%; }
 .frame-wordmarks { display: inline-flex; }
-.frame-wordmark { height: 20px; width: auto; }
+.frame-wordmark { display: inline-flex; }
+.frame-wordmark svg { display: block; width: auto; height: 20px; }
 .frame-wordmark-dark { display: none; }
 :root[data-mode="dark"] .frame-wordmark-light { display: none; }
-:root[data-mode="dark"] .frame-wordmark-dark { display: inline; }
+:root[data-mode="dark"] .frame-wordmark-dark { display: inline-flex; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-mode="light"]) .frame-wordmark-light { display: none; }
-  :root:not([data-mode="light"]) .frame-wordmark-dark { display: inline; }
+  :root:not([data-mode="light"]) .frame-wordmark-dark { display: inline-flex; }
 }
 
 /* Phones, on any screen but Home: back button and the screen's name replace the brand. */
@@ -303,6 +305,9 @@ a { color: var(--primary); }
     border-bottom: 0;
     border-right: 1px solid var(--outline-var);
     overflow-y: auto;
+    /* Sticky makes the rail its own layer: lift it over the cards so its menu is not
+       painted under them. */
+    z-index: 30;
   }
   .frame-main { grid-column: 2; grid-row: 1; }
   .frame-footer { grid-column: 2; grid-row: 2; }
@@ -323,7 +328,15 @@ a { color: var(--primary); }
   }
 
   .frame-tools { flex-direction: column; margin-top: auto; }
-  .frame-appearance-panel { top: auto; right: auto; bottom: 0; left: calc(100% + 8px); }
+  /* Fixed, not absolute: the rail scrolls, and a scrolling box clips what sticks out
+     of it. Opens beside the rail, level with the settings button. */
+  .frame-appearance-panel {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(var(--frame-rail) + 8px + env(safe-area-inset-left));
+  }
 }
 
 /* Desktop: back to one horizontal bar with a top nav. */
@@ -331,6 +344,7 @@ a { color: var(--primary); }
   .frame-page { display: flex; flex-direction: column; }
   .frame-header {
     position: static;
+    align-self: stretch; /* the tablet rail sets `start`; the bar spans the page */
     flex-direction: row;
     align-items: center;
     gap: 24px;
@@ -346,8 +360,225 @@ a { color: var(--primary); }
   .frame-nav-link { flex-direction: row; min-height: 44px; padding: 0 14px; font-size: 1rem; }
   .frame-nav-link .frame-icon { display: none; }
   .frame-tools { flex-direction: row; margin-top: 0; }
-  .frame-appearance-panel { top: calc(100% + 8px); right: 0; bottom: auto; left: auto; }
+  .frame-appearance-panel { position: absolute; top: calc(100% + 8px); right: 0; bottom: auto; left: auto; }
   .frame-main { max-width: 1240px; padding: 32px; }
+}
+
+/* ── Home ──────────────────────────────────────────────────────────────── */
+/* Home screen for #68. Classes are prefixed `home-`. From 600px the three
+   actions are cards with a visible button, three across once the main area
+   is wide enough (`@container frame-main`), and the Copies panel joins them
+   on wide screens. Phones get full-width rows where the whole row is the
+   control, with the button reduced to a chevron. */
+
+.home { display: flex; flex-direction: column; gap: var(--gap); }
+.home-hero h1 { margin: 8px 0 4px; }
+.home-hero .lead { margin: 0; }
+.home-hero-more { margin: 8px 0 0; }
+
+.home-layout { display: grid; gap: var(--gap); align-items: start; }
+.home-main { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+
+.home-actions { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.home-action { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.home-action-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: min(14px, var(--r-cap));
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+.home-action-text { flex: 1; min-width: 0; }
+.home-action-text h2 { margin: 0; font-size: 1.15rem; }
+.home-action-text p { margin: 4px 0 0; color: var(--on-surface-var); }
+.home-action-short { display: none; }
+.home-action .home-action-go { width: 100%; margin-top: auto; }
+.home-action .home-action-go .frame-icon { display: none; }
+
+@container frame-main (min-width: 560px) {
+  .home-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container frame-main (min-width: 1000px) {
+  .home-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+}
+
+.home-drop {
+  display: none;
+  margin: 0;
+  padding: 32px 16px;
+  border: 2px dashed var(--outline-var);
+  border-radius: var(--r-card);
+  color: var(--on-surface-var);
+  text-align: center;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 600px) {
+  .home-drop { display: block; }
+}
+
+.home-copies h2 { margin: 0; font-size: 1.15rem; }
+.home-copies > p { margin: 4px 0 8px; }
+.home-copies-list { margin: 0 0 8px; padding: 0; list-style: none; }
+.home-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.home-copy-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: min(12px, var(--r-cap));
+  background: var(--surface-high);
+  color: var(--on-surface-var);
+}
+.home-copy-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.home-copy-text .progress { margin: 4px 0 2px; }
+.home-copy-ok { color: var(--secondary); }
+.home-copies-link { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* Filled in by the PWA issue; takes no space until then. */
+.home-install:empty { display: none; }
+
+@media (max-width: 599.98px) {
+  .home-hero-more { display: none; }
+  .home-copies-empty { display: none; }
+
+  .card.home-action { flex-direction: row; align-items: center; gap: 14px; padding: 16px; }
+  .home-action-long { display: none; }
+  .home-action-short { display: block; }
+  /* The button shrinks to a chevron; its ::after covers the card, so the whole row
+     is one large tap target with the button's own label. */
+  .home-action .button.home-action-go {
+    position: static;
+    flex: none;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--on-surface-var);
+  }
+  .home-action .button.home-action-go::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-card);
+  }
+  .home-action .button.home-action-go:focus-visible { outline: none; }
+  .home-action:has(.home-action-go:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .home-action .home-action-go .frame-icon { display: inline-flex; }
+  .home-action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* ── Send ──────────────────────────────────────────────────────────────── */
+/* Send screen for #68. Classes are prefixed `send-`. The link card is first in
+   the DOM; once the main area is wide enough the files move to the left of it
+   (`@container frame-main`). On phones the file list folds away once the link
+   is ready, and Stop sharing is pinned above the tab bar. */
+
+.send { flex: 1; display: flex; flex-direction: column; gap: var(--gap); width: 100%; }
+.title-row.send-head { margin-bottom: 0; }
+.send-drop-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .send-drop-hint { display: block; }
+}
+
+.send-layout { display: grid; gap: var(--gap); align-items: start; }
+.send-side { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+.send-side .attention { margin: 0; }
+@container frame-main (min-width: 600px) {
+  .send-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .send-files { grid-column: 1; grid-row: 1; }
+  .send-side { grid-column: 2; grid-row: 1; }
+}
+
+.send-link h2, .send-files h2 { margin: 0; font-size: 1.15rem; }
+.send-link > p { margin: 4px 0 12px; }
+.send-link-input { text-overflow: ellipsis; }
+.send-link-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.send-link-actions .button { flex: 1 1 160px; }
+.send-share, .send-add { gap: 8px; }
+.send-share .frame-icon svg, .send-add .frame-icon svg { width: 18px; height: 18px; }
+.send-link .warn { margin: 12px 0 0; }
+
+.send-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.send-pill.warn { color: var(--error); }
+.send-pill.muted { color: var(--on-surface-var); }
+
+.send-files-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.send-files-head h2 { flex: 1; min-width: 0; }
+.send-files-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--on-surface-var);
+  cursor: pointer;
+}
+.send-files-toggle .frame-icon { transition: transform 0.15s; }
+.send-files-toggle.open .frame-icon { transform: rotate(180deg); }
+
+.send-file-list { margin: 0; padding: 0; list-style: none; }
+.send-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.send-file-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: min(12px, var(--r-cap));
+  background: var(--surface-high);
+  color: var(--on-surface-var);
+}
+.send-file-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.send-preparing .progress { margin: 4px 0 2px; }
+
+/* Stop sharing: pinned above the tab bar on phones, like Receive's actions. */
+.send-actions {
+  position: sticky;
+  bottom: var(--frame-bottom);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0;
+  background: var(--bg);
+}
+
+@media (max-width: 599.98px) {
+  .send-folded { display: none; }
+}
+@media (min-width: 600px) {
+  .send-files-toggle { display: none; }
+  .send-actions { position: static; flex-direction: row; margin-top: 0; padding: 0; background: none; }
 }
 
 /* ── Surfaces ──────────────────────────────────────────────────────────── */

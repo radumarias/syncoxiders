@@ -29,6 +29,16 @@ mod receive;
 mod send;
 
 const BASE_CSS: &str = include_str!("../../assets/oxfer.css");
+
+// The brand drawings, compiled in from `p2p-transfer/assets/` (read only, never copied).
+// `<img src="/assets/…">` broke under `dx serve`, which serves `web/assets/` but not that
+// folder; `build-web.sh` copies it only into release builds. Built in, the logo works the
+// same in dev and release, with no extra request.
+// COULD BE BETTER, with reviewer approval: have dx serve `p2p-transfer/assets/` in
+// development too (Dioxus.toml or build-web.sh), and go back to `<img>` tags.
+const MARK_SVG: &str = include_str!("../../../assets/oxfer-mark.svg");
+const WORDMARK_LIGHT_SVG: &str = include_str!("../../../assets/oxfer-wordmark-light.svg");
+const WORDMARK_DARK_SVG: &str = include_str!("../../../assets/oxfer-wordmark-dark.svg");
 const FILE_INPUT_ID: &str = "oxfer-file-input";
 const MORE_MENU_ID: &str = "frame-more";
 
@@ -196,10 +206,12 @@ fn Header() -> Element {
                 span { class: "frame-title", aria_hidden: "true", {page_title(current)} }
             }
             NavLink { route: Route::Home, class: "frame-brand", label: "Oxfer home",
-                img { class: "frame-mark", src: "/assets/oxfer-mark.svg", alt: "", width: "32", height: "32" }
-                span { class: "frame-wordmarks",
-                    img { class: "frame-wordmark frame-wordmark-light", src: "/assets/oxfer-wordmark-light.svg", alt: "Oxfer", width: "128", height: "20" }
-                    img { class: "frame-wordmark frame-wordmark-dark", src: "/assets/oxfer-wordmark-dark.svg", alt: "", width: "128", height: "20" }
+                // The link's label names it; the drawings are decoration (aria-hidden), so
+                // the mark's own <title> is not read twice.
+                span { class: "frame-mark", aria_hidden: "true", dangerous_inner_html: MARK_SVG }
+                span { class: "frame-wordmarks", aria_hidden: "true",
+                    span { class: "frame-wordmark frame-wordmark-light", dangerous_inner_html: WORDMARK_LIGHT_SVG }
+                    span { class: "frame-wordmark frame-wordmark-dark", dangerous_inner_html: WORDMARK_DARK_SVG }
                 }
             }
             nav { class: "frame-nav", aria_label: "Main",
@@ -427,9 +439,10 @@ fn NotFound() -> Element {
     }
 }
 
-/// Line icons for the frame, drawn in `currentColor` so they follow the theme.
+/// Line icons, drawn in `currentColor` so they follow the theme. The frame owns them;
+/// Home and Send use them too.
 #[derive(Clone, Copy, PartialEq)]
-enum Icon {
+pub(super) enum Icon {
     Home,
     Send,
     Receive,
@@ -440,11 +453,17 @@ enum Icon {
     Back,
     Settings,
     Contrast,
+    File,
+    Link,
+    Share,
+    Plus,
+    ChevronRight,
+    ChevronDown,
 }
 
 /// Decorative: every use sits next to a text label or inside a labelled control.
 #[component]
-fn FrameIcon(icon: Icon) -> Element {
+pub(super) fn FrameIcon(icon: Icon) -> Element {
     let shape = match icon {
         Icon::Home => rsx! {
             path { d: "M3 10.5 12 3l9 7.5" }
@@ -485,6 +504,28 @@ fn FrameIcon(icon: Icon) -> Element {
         Icon::Contrast => rsx! {
             circle { cx: "12", cy: "12", r: "8.5" }
             path { d: "M12 3.5a8.5 8.5 0 0 1 0 17Z", fill: "currentColor" }
+        },
+        Icon::File => rsx! {
+            path { d: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" }
+            path { d: "M14 3v5h5" }
+        },
+        Icon::Link => rsx! {
+            path { d: "M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" }
+            path { d: "M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" }
+        },
+        Icon::Share => rsx! {
+            path { d: "M12 15V3" }
+            path { d: "m7 8 5-5 5 5" }
+            path { d: "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" }
+        },
+        Icon::Plus => rsx! {
+            path { d: "M12 5v14M5 12h14" }
+        },
+        Icon::ChevronRight => rsx! {
+            path { d: "m9 5 7 7-7 7" }
+        },
+        Icon::ChevronDown => rsx! {
+            path { d: "m5 9 7 7 7-7" }
         },
     };
     rsx! {
