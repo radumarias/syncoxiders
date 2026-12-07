@@ -48,8 +48,10 @@ jobs:
           output: pqcscope.sarif
           fail-on: ${{ inputs.fail-on || 'high' }}
 
+      # Skipped when the SARIF scan wrote no report (failed checkout, build or
+      # path), because this scan would only fail the same way.
       - name: Scan (CycloneDX CBOM)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('pqcscope.sarif') != '' }}
         uses: radumarias/pqcscope@main
         with:
           path: ${{ inputs.path || '.' }}
@@ -58,11 +60,9 @@ jobs:
           # Inventory only: the SARIF step is the gate, and "none" never fails.
           fail-on: none
 
-      # Only a whole-repository scan goes to code scanning. A scan of a
-      # subdirectory reports paths relative to that subdirectory, and code
-      # scanning reads them as relative to the repository root; under the same
-      # category it would also replace the full results. Subdirectory scans
-      # are still uploaded as artifacts below.
+      # Whole-repository scans only: a subdirectory scan reports paths relative
+      # to that subdirectory, so code scanning would attach alerts to the wrong
+      # files and replace the full results under the same category.
       - name: Upload SARIF to code scanning
         if: ${{ !cancelled() && (inputs.path || '.') == '.' && hashFiles('pqcscope.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
