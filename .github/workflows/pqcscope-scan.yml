@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       path:
-        description: Path to scan, relative to the repository root ("." scans everything)
+        description: Path to scan, relative to the repository root ("." scans everything; any other path skips the code scanning upload)
         required: false
         default: "."
       fail-on:
@@ -37,8 +37,12 @@ jobs:
       contents: read
       security-events: write
     steps:
+      # No later step needs git credentials, so the token is not left in
+      # .git/config while a scanner built from another repository runs.
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Later steps take a report file as proof that this run's scan wrote it,
       # so delete any tracked copy, even after a checkout that failed part-way.
@@ -63,7 +67,8 @@ jobs:
           path: ${{ inputs.path || '.' }}
           format: cbom
           output: pqcscope.cdx.json
-          # Inventory only: the SARIF step is the gate, and "none" never fails.
+          # Inventory only: the SARIF step is the gate, and "none" never fails
+          # on findings.
           fail-on: none
 
       # Whole-repository scans only: a subdirectory scan reports paths relative
