@@ -23,3 +23,24 @@ user action needed to recover.
 The share target and drop-off scenarios depend on
 [#71](https://github.com/radumarias/syncoxiders/issues/71) and
 [#73](https://github.com/radumarias/syncoxiders/issues/73), respectively.
+
+## Browser smoke tests
+
+From `p2p-transfer/`, install dependencies and build the app before running
+the suite.
+
+```sh
+npm ci
+npx playwright install --with-deps chromium webkit firefox
+npm run build
+npm run test:browser
+```
+
+Omit `--with-deps` if the browser system dependencies are already installed.
+An existing `trunk build` output also works. To run one browser profile, use
+`npm run test:browser -- --project=iphone-13`.
+
+The PR workflow runs Home and Diags startup checks in light and dark mode
+on desktop Chromium, WebKit and Firefox, plus iPhone 13, Pixel 7 and iPad Mini
+profiles. The suite serves `dist/` locally. The real-device checklist above
+covers OS behavior such as screen lock and network handover.
