@@ -2,7 +2,13 @@
 
 Complete this checklist for the first Dioxus release and repeat it for each
 subsequent release. Record the release commit, device model, OS version, and
-browser version. Mark each result Pass, Fail, or N/A and link any filed bugs.
+browser version using this template for each device and browser combination.
+
+| Release commit | Device model | OS version | Browser version | Tab or installed | Bug links and recovery notes |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
+
+Mark each scenario Pass, Fail, or N/A and link any filed bugs.
 
 | Scenario | iOS Safari tab | iOS installed | Android Chrome tab | Android installed | Samsung Internet | Firefox Android |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -10,7 +16,7 @@ browser version. Mark each result Pass, Fail, or N/A and link any filed bugs.
 | Receive a 2 GB file from desktop | | | | | | |
 | During an active transfer, switch apps for 30 seconds, then return to Oxfer. Repeat during an active transfer for 2 minutes. | | | | | | |
 | During an active transfer, lock the screen for 1 minute, then unlock and return to Oxfer | | | | | | |
-| Switch from Wi-Fi to cellular during a transfer | | | | | | |
+| During an active transfer, switch from Wi-Fi to cellular | | | | | | |
 | Install the app | | | | | | |
 | Share from Gallery to Oxfer | N/A | N/A | | | | |
 | Share a received file to Files or Photos | | | | | | |

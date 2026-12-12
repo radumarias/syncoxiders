@@ -28,6 +28,10 @@ jobs:
           cache: npm
           cache-dependency-path: p2p-transfer/package-lock.json
       - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: target/
+          key: oxfer-wasm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('p2p-transfer/rust-toolchain', 'Cargo.lock', 'Cargo.toml', '*/Cargo.toml') }}
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run test:browser

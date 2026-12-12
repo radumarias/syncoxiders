@@ -9,7 +9,9 @@ for (const path of ["/", "/diags"]) {
 
             const response = await page.goto(path);
             expect(response?.ok()).toBe(true);
-            // The wasm entry point removes this element after startup succeeds.
+            // TODO(#68): At Dioxus cutover, replace both egui checks with a
+            // visible element rendered by the active route after wasm startup.
+            // egui removes the loading text after startup succeeds.
             await expect(page.locator("#loading_text")).toHaveCount(0, { timeout: 20_000 });
             await expect(page.locator("#the_canvas_id")).toBeVisible();
             expect(errors).toEqual([]);
