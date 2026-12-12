@@ -15,6 +15,8 @@ concurrency:
 
 jobs:
   browser:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -22,6 +24,8 @@ jobs:
         working-directory: p2p-transfer
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
