@@ -11,9 +11,9 @@ use dioxus::prelude::*;
 use p2p_transfer::sessions::text::format_size;
 use p2p_transfer::sessions::{CopiesIntent, Intent};
 
-use super::{ErrorText, FrameIcon, Icon, NavLink, Progress};
+use super::{share_of, ErrorText, FrameIcon, Icon, NavLink, Progress};
 use crate::core::use_core;
-use crate::route::{use_router, Route};
+use crate::route::Route;
 
 /// Copies kept in this browser's private storage (OPFS) for resumable downloads.
 #[component]
@@ -94,15 +94,6 @@ struct StoredRow {
     verified: bool,
 }
 
-/// How much of `size` is in, for a progress bar.
-fn share_of(written: u64, size: u64) -> f32 {
-    if size == 0 {
-        0.0
-    } else {
-        written as f32 / size as f32
-    }
-}
-
 /// One saved transfer: its totals, its files, and what can be done with it.
 #[component]
 fn CopyCard(
@@ -114,7 +105,6 @@ fn CopyCard(
     on_confirm: EventHandler<Option<String>>,
 ) -> Element {
     let core = use_core();
-    let router = use_router();
     let size: u64 = files.iter().map(|file| file.size).sum();
     let written: u64 = files.iter().map(|file| file.written.min(file.size)).sum();
     let finished = files.iter().all(|file| file.verified);
@@ -211,16 +201,9 @@ fn CopyCard(
                             disabled: locked,
                             onclick: {
                                 let id = id.clone();
-                                move |_| {
-                                    core.dispatch(Intent::ResumeLocalCopy(id.clone()));
-                                    // The core is now receiving, but the router lets Copies
-                                    // show over any activity, so it would stay here. Go to
-                                    // Receive, where the sender's link is pasted.
-                                    // COULD BE BETTER, with reviewer approval: route.rs
-                                    // follows the core off Copies when an action on Copies
-                                    // starts a receive.
-                                    router.go(Route::Receive);
-                                }
+                                // Starts a blank receive that continues this copy; the
+                                // router follows the core to Receive.
+                                move |_| core.dispatch(Intent::ResumeLocalCopy(id.clone()))
                             },
                             "Continue download"
                         }

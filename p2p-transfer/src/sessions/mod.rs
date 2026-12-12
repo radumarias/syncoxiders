@@ -529,7 +529,16 @@ impl Oxfer {
             )));
             return;
         }
+        // A blank receive opened from Copies → Continue download hands its copy over, so
+        // the link it opens keeps the keep-a-copy choice and continues that copy.
+        let resume = match &self.active {
+            Active::Receive(current) => current.pending_resume().map(str::to_string),
+            _ => None,
+        };
         let mut receive = self.new_receive(input.to_string());
+        if let Some(id) = resume {
+            receive = receive.resume(id);
+        }
         receive.open(params);
         self.active = Active::Receive(Box::new(receive));
     }
@@ -710,6 +719,45 @@ mod tests {
         )));
         oxfer.dispatch(Intent::OpenReceive);
         assert!(oxfer.snapshot().receive.unwrap().input.is_empty());
+    }
+
+    /// A blank receive that will continue `copy` (what `Intent::ResumeLocalCopy` opens).
+    fn resuming(oxfer: &mut Oxfer, copy: &str) {
+        let blank = oxfer.new_receive(String::new()).resume(copy.to_string());
+        oxfer.active = Active::Receive(Box::new(blank));
+    }
+
+    #[test]
+    fn local_test_resuming_receive_keeps_its_copy_when_a_link_is_typed() {
+        let mut oxfer = offline();
+        resuming(&mut oxfer, "copy-1");
+        oxfer.dispatch(Intent::Receive(ReceiveIntent::SetInput(
+            "https://oxfer.app/#ticket=invalid".into(),
+        )));
+        oxfer.dispatch(Intent::Receive(ReceiveIntent::OpenInput));
+        let receive = oxfer.snapshot().receive.unwrap();
+        assert!(receive.keep_local_copy);
+        assert!(receive.resuming);
+    }
+
+    #[test]
+    fn local_test_resuming_receive_keeps_its_copy_when_a_link_is_pasted() {
+        let mut oxfer = offline();
+        resuming(&mut oxfer, "copy-1");
+        oxfer.dispatch(Intent::OpenLink("https://oxfer.app/#ticket=invalid".into()));
+        let receive = oxfer.snapshot().receive.unwrap();
+        assert!(receive.keep_local_copy);
+        assert!(receive.resuming);
+    }
+
+    #[test]
+    fn local_test_a_plain_receive_does_not_resume_when_a_link_opens() {
+        let mut oxfer = offline();
+        oxfer.dispatch(Intent::OpenReceive);
+        oxfer.dispatch(Intent::OpenLink("https://oxfer.app/#ticket=invalid".into()));
+        let receive = oxfer.snapshot().receive.unwrap();
+        assert!(!receive.keep_local_copy);
+        assert!(!receive.resuming);
     }
 
     #[test]

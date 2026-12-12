@@ -8,11 +8,19 @@
 //!
 //! The link card is first in the DOM on purpose: keyboard and screen reader users reach the
 //! link before the file list at every width, and CSS only moves it visually on wide screens.
+//!
+//! Copy link is the one primary (blue) button once the link is ready: `oxfer-agent.mjs send`
+//! finds it by colour at desktop width. On phones CSS makes Share look primary instead.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use dioxus::prelude::*;
+use p2p_transfer::protocol::FileMeta;
 use p2p_transfer::sessions::text::{self, format_size, LINK_WARNING};
 use p2p_transfer::sessions::{Intent, LinkState, SendIntent, SendSnapshot, WakeLock};
-use wasm_bindgen::{JsCast as _, JsValue};
+use qrcodegen::{QrCode, QrCodeEcc};
+use wasm_bindgen::JsValue;
 
 use super::{
     CopyButton, ErrorText, FrameIcon, Icon, PickButton, Pill, Progress, TransferAttention,
@@ -88,22 +96,18 @@ fn LinkCard(send: SendSnapshot, wake_lock: WakeLock) -> Element {
         LinkState::Ready(link) => {
             let url = link.as_str().to_string();
             let shareable = share_supported();
+            let agent_prompt = text::send_agent_prompt(&url);
             rsx! {
                 p { class: "muted", "Send this link to the person you chose." }
-                // QR code: needs a QR crate in web/Cargo.toml, which waits for the
-                // maintainer (question 2 in the PR). It would render here, above the link.
+                QrLink { url: url.clone() }
                 label { r#for: "share-link", class: "visually-hidden", "Share link" }
                 input { id: "share-link", class: "mono send-link-input", readonly: true, value: url.clone() }
                 div { class: "send-link-actions",
                     if shareable {
                         ShareButton { url: url.clone() }
-                        CopyButton { text: url.clone(), class: "outline" }
-                    } else {
-                        CopyButton { text: url.clone(), class: "primary" }
                     }
-                    // "Copy for agent": the core has an agent prompt only for chat links
-                    // (question 3 in the PR). With approval, a send-link prompt in
-                    // sessions::text would be copied by a second CopyButton here.
+                    CopyButton { text: url.clone(), class: "primary send-copy" }
+                    CopyButton { text: agent_prompt, label: "Copy for agent", class: "outline" }
                 }
                 StatusPills { send: send.clone(), wake_lock }
                 p { class: "warn", {LINK_WARNING} }
@@ -148,7 +152,7 @@ fn StatusPills(send: SendSnapshot, wake_lock: WakeLock) -> Element {
                 li { span { class: "pill send-pill ok", "Live" } }
                 li { span { class: "pill send-pill", {text::path_badge(&peer.progress.phase, peer.progress.path)} } }
             } else {
-                li { span { class: "pill send-pill ok", "Waiting for receiver" } }
+                li { span { class: "pill send-pill neutral", "Waiting for receiver" } }
             }
             li { span { class: "pill send-pill {wake_tone}", {wake} } }
         }
@@ -156,14 +160,14 @@ fn StatusPills(send: SendSnapshot, wake_lock: WakeLock) -> Element {
 }
 
 /// Native share sheet (phones, some desktops). Shown only where the browser has one; Copy
-/// link stays next to it either way.
+/// link stays next to it either way, and stays the primary button (see the module docs).
 #[component]
 fn ShareButton(url: String) -> Element {
     let core = use_core();
     rsx! {
         button {
             r#type: "button",
-            class: "button primary send-share",
+            class: "button outline send-share",
             onclick: move |_| {
                 // Called inside the click: the share sheet needs this user gesture.
                 if let Some(promise) = share_link(&url) {
@@ -188,29 +192,65 @@ fn share_supported() -> bool {
         .is_some_and(|share| share.is_function())
 }
 
-/// Open the share sheet for `url`. `navigator.share` is read by name: it saves enabling
-/// the ShareData web-sys feature in web/Cargo.toml.
-/// COULD BE BETTER, with reviewer approval: enable `ShareData` and call
-/// `Navigator::share_with_data` instead.
+/// Open the share sheet for `url`. Only call it after [`share_supported`]: browsers without
+/// `navigator.share` would throw instead of returning a promise.
 fn share_link(url: &str) -> Option<js_sys::Promise> {
-    let navigator = web_sys::window()?.navigator();
-    let share = js_sys::Reflect::get(&navigator, &JsValue::from_str("share"))
-        .ok()?
-        .dyn_into::<js_sys::Function>()
-        .ok()?;
-    let data = js_sys::Object::new();
-    js_sys::Reflect::set(
-        &data,
-        &JsValue::from_str("title"),
-        &JsValue::from_str("Oxfer"),
-    )
-    .ok()?;
-    js_sys::Reflect::set(&data, &JsValue::from_str("url"), &JsValue::from_str(url)).ok()?;
-    share
-        .call1(&navigator, &data)
-        .ok()?
-        .dyn_into::<js_sys::Promise>()
-        .ok()
+    let data = web_sys::ShareData::new();
+    data.set_title("Oxfer");
+    data.set_url(url);
+    Some(web_sys::window()?.navigator().share_with_data(&data))
+}
+
+/// The link as a QR code, so a phone can open it by scanning the screen. One SVG path of
+/// modules; dark on light whatever the theme, because scanners expect that contrast.
+#[component]
+fn QrLink(url: String) -> Element {
+    let Ok(code) = QrCode::encode_text(&url, QrCodeEcc::Medium) else {
+        // Longer than a QR code holds; the link and its buttons still work.
+        return rsx! {};
+    };
+    const QUIET_ZONE: i32 = 4;
+    let side = code.size() + 2 * QUIET_ZONE;
+    let mut modules = String::new();
+    for y in 0..code.size() {
+        for x in 0..code.size() {
+            if code.get_module(x, y) {
+                let _ = write!(modules, "M{},{}h1v1h-1z", x + QUIET_ZONE, y + QUIET_ZONE);
+            }
+        }
+    }
+    rsx! {
+        div { class: "send-qr", role: "img", aria_label: "QR code of the share link",
+            svg {
+                view_box: "0 0 {side} {side}",
+                width: "100%",
+                height: "100%",
+                rect { width: "{side}", height: "{side}", fill: "white" }
+                path { d: modules, fill: "black" }
+            }
+        }
+    }
+}
+
+/// Stable row keys for the shared files: the BLAKE3 hash, plus a counter when the same
+/// content is shared twice. Index keys would make Dioxus reuse the wrong row once files can
+/// be removed one by one.
+fn file_keys(files: &[FileMeta]) -> Vec<String> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    files
+        .iter()
+        .map(|file| {
+            let hash = file.hash.to_hex();
+            let count = seen.entry(hash.clone()).or_default();
+            let key = if *count == 0 {
+                hash
+            } else {
+                format!("{hash}-{count}")
+            };
+            *count += 1;
+            key
+        })
+        .collect()
 }
 
 /// The shared files (hashed, so BLAKE3-checked) and the ones still preparing.
@@ -233,6 +273,7 @@ fn FilesCard(send: SendSnapshot) -> Element {
     // On phones the list folds away once the link is ready, so the link stays in view.
     let foldable = matches!(send.link, LinkState::Ready(_)) && count > 0;
     let folded = foldable && !open();
+    let keys = file_keys(&send.files);
     rsx! {
         section { class: "card send-files", aria_labelledby: "send-files-title",
             div { class: "send-files-head",
@@ -258,16 +299,16 @@ fn FilesCard(send: SendSnapshot) -> Element {
                     id: "send-file-list",
                     class: if folded { "send-file-list send-folded" } else { "send-file-list" },
                     aria_label: "Shared files",
-                    for (index, file) in send.files.iter().enumerate() {
-                        li { key: "{index}", class: "send-file",
+                    for (key, file) in keys.iter().zip(send.files.iter()) {
+                        li { key: "{key}", class: "send-file",
                             span { class: "send-file-icon", FrameIcon { icon: Icon::File } }
                             div { class: "send-file-text",
                                 span { class: "file-name", {file.name.clone()} }
                                 span { class: "meta", "{format_size(file.size)} · BLAKE3 ✓" }
                             }
-                            // Remove (×): needs a per-file remove intent in the session core
-                            // (question 1 in the PR). With approval it would go here, as a
-                            // labelled "Remove {name}" icon button.
+                            // Remove (×): comes in its own PR (stacked on #77) with
+                            // `SendIntent::RemoveFile`, by hash. Removing the last file stops
+                            // sharing. It goes here, as a labelled "Remove {name}" icon button.
                         }
                     }
                 }

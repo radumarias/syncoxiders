@@ -130,16 +130,11 @@ pub fn Receive() -> Element {
             rsx! {
                 div { class: "card receive-link",
                     if receive.resuming {
-                        // Opened from Copies → Continue download.
-                        // COULD BE BETTER, with reviewer approval: opening the link starts a
-                        // fresh receive in the core (open_link in src/sessions/mod.rs), which
-                        // drops this receive's keep-a-copy choice. Carrying it over there
-                        // would make the second instruction below unnecessary.
+                        // Opened from Copies → Continue download. The core carries the copy
+                        // over to the link opened here (open_link in src/sessions/mod.rs).
                         div { class: "receive-resume", role: "status",
                             p { strong { "Continuing a saved copy." } }
-                            p {
-                                "Paste the sender's link, or a new link to the same files. Before you save, keep “Keep a copy here” ticked: the download then continues where it stopped."
-                            }
+                            p { "Paste the sender's link, or a new link to the same files." }
                         }
                     }
                     LinkForm { input: receive.input.as_str().to_string() }

@@ -92,7 +92,8 @@ routes stream bounded chunks and are required for larger downloads.
   rewrites the fragment and keeps route and `Activity` in step; `screens/` are
   components; `assets/oxfer.css` is the base CSS over the generated variables. The
   core runs with `manage_history: false`. Dispatch Save and the file picker
-  synchronously inside the click handler (transient activation).
+  synchronously inside the click handler (transient activation). Layout, screen
+  and CSS conventions: [`web/CLAUDE.md`](web/CLAUDE.md).
 - `src/node.rs` — iroh `Node`, endpoint ticket links, capability authorization,
   relay selection, and the sender-side protocol handler.
 - `src/protocol.rs` — bounded tagged postcard frames: handshake, manifest,

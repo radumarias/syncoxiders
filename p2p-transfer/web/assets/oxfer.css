@@ -519,6 +519,21 @@ a { color: var(--primary); }
 .send-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
 .send-pill.warn { color: var(--error); }
 .send-pill.muted { color: var(--on-surface-var); }
+/* Waiting is not a success yet: neutral, not the green of "Live". */
+.send-pill.neutral { color: var(--on-surface-var); }
+
+/* The QR code stays dark on light in every theme: scanners expect that contrast, so its
+   white and black are set on the SVG, the one exception to theme colours. */
+.send-qr {
+  width: min(220px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto 12px;
+  padding: 0;
+  border: 1px solid var(--outline-var);
+  border-radius: min(12px, var(--r-cap));
+  overflow: hidden;
+}
+.send-qr svg { display: block; }
 
 .send-files-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .send-files-head h2 { flex: 1; min-width: 0; }
@@ -575,6 +590,19 @@ a { color: var(--primary); }
 
 @media (max-width: 599.98px) {
   .send-folded { display: none; }
+  /* Phones: Share is the main action, as in the mockup. Copy link stays the primary
+     button in the markup (the agent script finds it by colour at desktop width), so only
+     its look swaps here, and only where the browser offers Share. */
+  .send-link-actions .button.send-share {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+  .send-link-actions:has(.send-share) .button.send-copy {
+    background: var(--surface-lowest);
+    border-color: var(--outline);
+    color: var(--on-surface);
+  }
 }
 @media (min-width: 600px) {
   .send-files-toggle { display: none; }
@@ -606,11 +634,8 @@ a { color: var(--primary); }
 }
 .pill.ok { color: var(--secondary); }
 
-.steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-@media (min-width: 640px) { .steps { grid-template-columns: repeat(3, 1fr); } }
-
 .files, .peers, .copies, .members, .messages { margin: 0 0 12px; padding: 0; list-style: none; }
-.file, .peer, .copy {
+.file, .peer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -620,7 +645,6 @@ a { color: var(--primary); }
 }
 .file.received { flex-direction: column; align-items: flex-start; }
 .peer { flex-direction: column; align-items: stretch; }
-.copy { flex-direction: column; align-items: stretch; }
 .file-name { font-weight: 600; overflow-wrap: anywhere; }
 .members { display: flex; flex-wrap: wrap; gap: 6px; }
 .messages { display: grid; gap: 6px; max-height: 50dvh; overflow-y: auto; }

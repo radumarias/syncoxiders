@@ -13,7 +13,7 @@
 //! themselves with `@container frame-main (…)`.
 
 use dioxus::prelude::*;
-use p2p_transfer::sessions::{PickedFile, Platform as _, WakeLock, WebPlatform};
+use p2p_transfer::sessions::{PickedFile, Platform as _, Snapshot, WakeLock, WebPlatform};
 use p2p_transfer::theme::{css_variables, Theme};
 use wasm_bindgen::JsCast as _;
 
@@ -161,10 +161,41 @@ const MORE_ITEMS: [NavItem; 2] = [
     item(Route::Diags, "Diagnostics", Icon::Diags),
 ];
 
-/// Leaving a screen while files are still hashing would drop them, so every destination
-/// but the current one and Copies (which shows over any activity) waits until they are ready.
-fn locked(preparing: bool, current: Route, route: Route) -> bool {
-    preparing && route != current && route != Route::Copies
+/// Something that must not be left: files still hashing (leaving drops them), or a
+/// download running (leaving replaces the receive, which cancels it; `route.rs` also keeps
+/// Back and Forward on it). Meanwhile only the current screen, the screen of that task and
+/// Copies (which shows over it) can be reached.
+#[derive(Clone, Copy, PartialEq)]
+struct Hold {
+    reason: &'static str,
+    task: Route,
+}
+
+const PREPARING: &str = "Wait for files to finish preparing";
+
+impl Hold {
+    fn of(snap: &Snapshot) -> Option<Self> {
+        let reason = if snap.preparing {
+            PREPARING
+        } else if snap.receive.as_ref().is_some_and(|r| r.active()) {
+            "Finish or cancel the download first"
+        } else {
+            return None;
+        };
+        Some(Self {
+            reason,
+            task: Route::of(snap.activity),
+        })
+    }
+}
+
+fn locked(hold: Option<Hold>, current: Route, route: Route) -> bool {
+    hold.is_some_and(|hold| route != current && route != hold.task && route != Route::Copies)
+}
+
+/// Why a link is disabled, for its tooltip.
+fn why(hold: Option<Hold>) -> &'static str {
+    hold.map_or(PREPARING, |hold| hold.reason)
 }
 
 /// What the phone top bar calls the current screen. The screen's own `h1` stays the
@@ -185,10 +216,10 @@ const fn page_title(route: Route) -> &'static str {
 fn Header() -> Element {
     let router = use_router();
     let core = use_core();
-    let preparing = core.snap().read().preparing;
+    let hold = Hold::of(&core.snap().read());
     let current = router.current();
     let home = current == Route::Home;
-    let back_locked = locked(preparing, current, Route::Home);
+    let back_locked = locked(hold, current, Route::Home);
     rsx! {
         header { class: if home { "frame-header" } else { "frame-header frame-sub" },
             if !home {
@@ -198,7 +229,7 @@ fn Header() -> Element {
                     r#type: "button",
                     class: "frame-icon-button frame-back",
                     aria_label: "Back to Home",
-                    title: if back_locked { "Wait for files to finish preparing" } else { "Back to Home" },
+                    title: if back_locked { why(hold) } else { "Back to Home" },
                     disabled: back_locked,
                     onclick: move |_| router.go(Route::Home),
                     FrameIcon { icon: Icon::Back }
@@ -222,7 +253,8 @@ fn Header() -> Element {
                                 route: entry.route,
                                 class: if current == entry.route { "frame-nav-link active" } else { "frame-nav-link" },
                                 current: current == entry.route,
-                                disabled: locked(preparing, current, entry.route),
+                                disabled: locked(hold, current, entry.route),
+                                why: why(hold),
                                 FrameIcon { icon: entry.icon }
                                 span { class: "frame-nav-label", {entry.label} }
                             }
@@ -244,7 +276,7 @@ fn Header() -> Element {
 fn TabBar() -> Element {
     let router = use_router();
     let core = use_core();
-    let preparing = core.snap().read().preparing;
+    let hold = Hold::of(&core.snap().read());
     let current = router.current();
     let mut more_open = use_signal(|| false);
     let more_active = MORE_ITEMS.iter().any(|entry| entry.route == current);
@@ -274,7 +306,8 @@ fn TabBar() -> Element {
                             route: entry.route,
                             class: if current == entry.route { "frame-tab active" } else { "frame-tab" },
                             current: current == entry.route,
-                            disabled: locked(preparing, current, entry.route),
+                            disabled: locked(hold, current, entry.route),
+                            why: why(hold),
                             FrameIcon { icon: entry.icon }
                             span { class: "frame-tab-label", {entry.label} }
                         }
@@ -301,7 +334,8 @@ fn TabBar() -> Element {
                                 route: entry.route,
                                 class: if current == entry.route { "frame-more-link active" } else { "frame-more-link" },
                                 current: current == entry.route,
-                                disabled: locked(preparing, current, entry.route),
+                                disabled: locked(hold, current, entry.route),
+                                why: why(hold),
                                 FrameIcon { icon: entry.icon }
                                 span { {entry.label} }
                             }
@@ -321,6 +355,9 @@ pub fn NavLink(
     #[props(default)] label: Option<String>,
     #[props(default)] current: bool,
     #[props(default)] disabled: bool,
+    /// The tooltip while disabled; files preparing when not given.
+    #[props(default = PREPARING)]
+    why: &'static str,
     children: Element,
 ) -> Element {
     let router = use_router();
@@ -331,7 +368,7 @@ pub fn NavLink(
             aria_label: label,
             aria_current: if current { "page" },
             aria_disabled: if disabled { "true" },
-            title: if disabled { "Wait for files to finish preparing" },
+            title: if disabled { why },
             onclick: move |event| {
                 event.prevent_default();
                 if !disabled {
@@ -647,6 +684,15 @@ async fn copy_text(text: &str) -> bool {
     };
     let promise = window.navigator().clipboard().write_text(text);
     wasm_bindgen_futures::JsFuture::from(promise).await.is_ok()
+}
+
+/// How much of `size` is in, for a progress bar (0 for an empty file).
+pub(super) fn share_of(written: u64, size: u64) -> f32 {
+    if size == 0 {
+        0.0
+    } else {
+        written as f32 / size as f32
+    }
 }
 
 #[component]

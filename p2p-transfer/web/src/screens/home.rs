@@ -13,7 +13,9 @@ use dioxus::prelude::*;
 use p2p_transfer::sessions::text::format_size;
 use p2p_transfer::sessions::{CopiesIntent, Intent};
 
-use super::{receive::ReceivedList, FrameIcon, Icon, NavLink, PickButton, Pill, Progress};
+use super::{
+    receive::ReceivedList, share_of, FrameIcon, Icon, NavLink, PickButton, Pill, Progress,
+};
 use crate::core::use_core;
 use crate::route::Route;
 
@@ -99,15 +101,6 @@ pub fn Home() -> Element {
             div { id: "home-install", class: "home-install" }
             ReceivedList {}
         }
-    }
-}
-
-/// How much of `size` is in, for a progress bar.
-fn share_of(written: u64, size: u64) -> f32 {
-    if size == 0 {
-        0.0
-    } else {
-        written as f32 / size as f32
     }
 }
 

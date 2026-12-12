@@ -16,9 +16,11 @@ p2p-transfer = { path = "..", default-features = false }
 wasm-bindgen = "0.2.127"
 wasm-bindgen-futures = "0.4.77"
 js-sys = "0.3.104"
-web-sys = { version = "0.3.104", features = ["Window", "Document", "Element", "HtmlElement", "HtmlInputElement", "File", "FileList", "Location", "History", "Storage", "MediaQueryList", "Event", "EventTarget", "DataTransfer", "DragEvent", "Navigator", "Clipboard", "NodeList", "Node"] }
+web-sys = { version = "0.3.104", features = ["Window", "Document", "Element", "HtmlElement", "HtmlInputElement", "File", "FileList", "Location", "History", "Storage", "MediaQueryList", "Event", "EventTarget", "DataTransfer", "DragEvent", "Navigator", "Clipboard", "NodeList", "Node", "ShareData"] }
 log = "0.4.34"
 tokio = { version = "1.53", default-features = false, features = ["sync"] }
 gloo-timers = { version = "0.3", features = ["futures"] }
 futures-util = { version = "0.3.31", default-features = false }
 console_error_panic_hook = "0.1.7"
+# The share link as a QR code on Send: pure Rust, no dependencies, SVG drawn by the UI.
+qrcodegen = "1.8.0"

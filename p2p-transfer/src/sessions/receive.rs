@@ -193,12 +193,23 @@ impl ReceiveSession {
         }
     }
 
-    /// A blank receive that will continue the local copy `id` (browser only).
-    #[cfg(target_arch = "wasm32")]
+    /// A blank receive that will continue the local copy `id`. Only the browser keeps
+    /// local copies (`Intent::ResumeLocalCopy`), but the flags are plain data, so this
+    /// builds everywhere and the hand-over in `Oxfer::open_link` is tested natively.
     pub(super) fn resume(mut self, id: String) -> Self {
         self.keep_local_copy = true;
         self.resume_target = Some(id);
         self
+    }
+
+    /// The local copy this receive will continue, while it is still blank: resuming, and
+    /// no link opened yet.
+    pub(super) fn pending_resume(&self) -> Option<&str> {
+        if self.active() {
+            None
+        } else {
+            self.resume_target.as_deref()
+        }
     }
 
     pub fn id(&self) -> u64 {

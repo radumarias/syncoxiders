@@ -92,7 +92,9 @@ pub fn use_core_provider() -> Core {
             let _ = window
                 .add_event_listener_with_callback("hashchange", on_hash.as_ref().unchecked_ref());
         }
-        // The listener lives as long as the page.
+        // Never dropped, on purpose: `use_core_provider` runs in `App`, the root component,
+        // which mounts once per page, so this is the only hashchange listener and it lives
+        // as long as the page. Mounting the root again would add a second one.
         on_hash.forget();
         core.dispatch(Intent::Copies(CopiesIntent::Refresh));
         spawn(async move {
