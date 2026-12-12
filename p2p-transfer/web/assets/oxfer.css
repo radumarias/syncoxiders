@@ -1,0 +1,944 @@
+/* Oxfer web UI base styles. Colours, radii and the UI font come from the custom
+   properties that `p2p_transfer::theme::css_variables()` generates (same table as egui);
+   nothing here hard-codes a theme colour. Mobile first: one column, then wider gutters. */
+
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --gap: 16px;
+  --tap: 48px;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; min-height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--on-surface);
+  font: 16px/1.5 var(--font-ui);
+  overscroll-behavior: none;
+}
+
+#main { outline: none; }
+
+.page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.page.dragging { outline: 3px dashed var(--primary); outline-offset: -8px; }
+
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+h1, h2, h3 { margin: 0 0 8px; line-height: 1.2; }
+h1 { font-size: clamp(1.4rem, 5vw, 2.1rem); }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1rem; }
+p { margin: 0 0 10px; }
+a { color: var(--primary); }
+
+/* ── Frame ─────────────────────────────────────────────────────────────── */
+/* App frame for #68: header, responsive navigation, appearance, footer and the
+   drop prompt. Classes are prefixed `frame-`. Mobile first:
+     < 600px    top bar + bottom tab bar (Home, Send, Receive, Copies, More)
+     600–899px  side rail
+     ≥ 900px    top nav
+   Screens: offset anything pinned to the bottom by `var(--frame-bottom)` (the tab
+   bar plus the safe area on phones, 0 from 600px up), and size cards with
+   `@container frame-main (…)` rather than viewport media queries. */
+
+:root {
+  --frame-tabbar: 64px;
+  --frame-rail: 96px;
+  --frame-bottom: calc(var(--frame-tabbar) + env(safe-area-inset-bottom));
+}
+
+/* Leave room below the content for the fixed tab bar. */
+.frame-page { padding-bottom: var(--frame-bottom); }
+.frame-main { container: frame-main / inline-size; }
+
+.frame-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 8px var(--gap);
+  background: var(--surface);
+  border-bottom: 1px solid var(--outline-var);
+}
+
+.frame-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  margin-right: auto;
+  border-radius: min(var(--r-control), var(--r-cap));
+}
+.frame-mark { display: block; width: 32px; height: 32px; }
+.frame-mark svg { display: block; width: 100%; height: 100%; }
+.frame-wordmarks { display: inline-flex; }
+.frame-wordmark { display: inline-flex; }
+.frame-wordmark svg { display: block; width: auto; height: 20px; }
+.frame-wordmark-dark { display: none; }
+:root[data-mode="dark"] .frame-wordmark-light { display: none; }
+:root[data-mode="dark"] .frame-wordmark-dark { display: inline-flex; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) .frame-wordmark-light { display: none; }
+  :root:not([data-mode="light"]) .frame-wordmark-dark { display: inline-flex; }
+}
+
+/* Phones, on any screen but Home: back button and the screen's name replace the brand. */
+.frame-sub .frame-brand { display: none; }
+.frame-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-icon { display: inline-flex; flex: none; }
+.frame-icon svg { width: 22px; height: 22px; }
+
+.frame-tools { display: flex; align-items: center; gap: 8px; }
+.frame-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--on-surface-var);
+  cursor: pointer;
+  list-style: none;
+}
+.frame-icon-button::-webkit-details-marker { display: none; }
+.frame-icon-button:hover:not(:disabled) { background: var(--surface-high); color: var(--on-surface); }
+.frame-icon-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.frame-appearance { position: relative; }
+.frame-appearance-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-card);
+}
+
+/* Rail and top nav: hidden on phones, where the tab bar takes over. */
+.frame-nav { display: none; }
+.frame-nav-list { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.frame-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: min(var(--r-control), var(--r-cap));
+  color: var(--on-surface-var);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.frame-nav-link:hover { background: var(--surface-high); color: var(--on-surface); }
+.frame-nav-link.active {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+  font-weight: 600;
+}
+.frame-nav-link[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+
+/* Phone tab bar. */
+.frame-tabs {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--surface);
+  border-top: 1px solid var(--outline-var);
+}
+.frame-tabs-list {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.frame-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--frame-tabbar);
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--on-surface-var);
+  font: 600 0.72rem/1.2 var(--font-ui);
+  text-decoration: none;
+  cursor: pointer;
+}
+.frame-tab.active { color: var(--primary); }
+.frame-tab[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.frame-tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "More" menu: opens above the tab bar; the backdrop closes it on an outside tap. */
+.frame-more-backdrop { position: fixed; inset: 0; z-index: 1; }
+.frame-more {
+  position: absolute;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(100% + 8px);
+  z-index: 3;
+  min-width: 220px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-card);
+}
+.frame-more-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border-radius: min(var(--r-control), var(--r-cap));
+  color: var(--on-surface);
+  text-decoration: none;
+}
+.frame-more-link:hover { background: var(--surface-high); }
+.frame-more-link.active {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+  font-weight: 600;
+}
+.frame-more-link[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+
+.frame-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 16px var(--gap) 24px;
+  color: var(--outline);
+  font-size: 0.8rem;
+}
+
+/* Shown while files are dragged over the page; never takes the pointer. */
+.frame-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  pointer-events: none;
+}
+.frame-drop p {
+  margin: 0;
+  padding: 32px 40px;
+  border: 2px dashed var(--primary);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--on-surface);
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Tablet: the header becomes a side rail. */
+@media (min-width: 600px) {
+  :root { --frame-bottom: 0px; }
+
+  .frame-page {
+    display: grid;
+    grid-template-columns: var(--frame-rail) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .frame-header {
+    position: sticky;
+    top: 0;
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: start;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 12px 8px;
+    border-bottom: 0;
+    border-right: 1px solid var(--outline-var);
+    overflow-y: auto;
+    /* Sticky makes the rail its own layer: lift it over the cards so its menu is not
+       painted under them. */
+    z-index: 30;
+  }
+  .frame-main { grid-column: 2; grid-row: 1; }
+  .frame-footer { grid-column: 2; grid-row: 2; }
+  .frame-tabs, .frame-back, .frame-title { display: none; }
+
+  .frame-sub .frame-brand, .frame-brand { display: flex; justify-content: center; margin: 0; }
+  .frame-wordmarks { display: none; }
+
+  .frame-nav { display: block; }
+  .frame-nav-list { flex-direction: column; }
+  .frame-nav-link {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 64px;
+    padding: 8px 4px;
+    font-size: 0.72rem;
+    text-align: center;
+  }
+
+  .frame-tools { flex-direction: column; margin-top: auto; }
+  /* Fixed, not absolute: the rail scrolls, and a scrolling box clips what sticks out
+     of it. Opens beside the rail, level with the settings button. */
+  .frame-appearance-panel {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(var(--frame-rail) + 8px + env(safe-area-inset-left));
+  }
+}
+
+/* Desktop: back to one horizontal bar with a top nav. */
+@media (min-width: 900px) {
+  .frame-page { display: flex; flex-direction: column; }
+  .frame-header {
+    position: static;
+    align-self: stretch; /* the tablet rail sets `start`; the bar spans the page */
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+    height: auto;
+    padding: 10px 32px;
+    border-right: 0;
+    border-bottom: 1px solid var(--outline-var);
+    overflow: visible;
+  }
+  .frame-wordmarks { display: inline-flex; }
+  .frame-nav { flex: 1; min-width: 0; }
+  .frame-nav-list { flex-direction: row; flex-wrap: wrap; }
+  .frame-nav-link { flex-direction: row; min-height: 44px; padding: 0 14px; font-size: 1rem; }
+  .frame-nav-link .frame-icon { display: none; }
+  .frame-tools { flex-direction: row; margin-top: 0; }
+  .frame-appearance-panel { position: absolute; top: calc(100% + 8px); right: 0; bottom: auto; left: auto; }
+  .frame-main { max-width: 1240px; padding: 32px; }
+}
+
+/* ── Home ──────────────────────────────────────────────────────────────── */
+/* Home screen for #68. Classes are prefixed `home-`. From 600px the three
+   actions are cards with a visible button, three across once the main area
+   is wide enough (`@container frame-main`), and the Copies panel joins them
+   on wide screens. Phones get full-width rows where the whole row is the
+   control, with the button reduced to a chevron. */
+
+.home { display: flex; flex-direction: column; gap: var(--gap); }
+.home-hero h1 { margin: 8px 0 4px; }
+.home-hero .lead { margin: 0; }
+.home-hero-more { margin: 8px 0 0; }
+
+.home-layout { display: grid; gap: var(--gap); align-items: start; }
+.home-main { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+
+.home-actions { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.home-action { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.home-action-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: min(14px, var(--r-cap));
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+.home-action-text { flex: 1; min-width: 0; }
+.home-action-text h2 { margin: 0; font-size: 1.15rem; }
+.home-action-text p { margin: 4px 0 0; color: var(--on-surface-var); }
+.home-action-short { display: none; }
+.home-action .home-action-go { width: 100%; margin-top: auto; }
+.home-action .home-action-go .frame-icon { display: none; }
+
+@container frame-main (min-width: 560px) {
+  .home-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container frame-main (min-width: 1000px) {
+  .home-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+}
+
+.home-drop {
+  display: none;
+  margin: 0;
+  padding: 32px 16px;
+  border: 2px dashed var(--outline-var);
+  border-radius: var(--r-card);
+  color: var(--on-surface-var);
+  text-align: center;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 600px) {
+  .home-drop { display: block; }
+}
+
+.home-copies h2 { margin: 0; font-size: 1.15rem; }
+.home-copies > p { margin: 4px 0 8px; }
+.home-copies-list { margin: 0 0 8px; padding: 0; list-style: none; }
+.home-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.home-copy-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: min(12px, var(--r-cap));
+  background: var(--surface-high);
+  color: var(--on-surface-var);
+}
+.home-copy-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.home-copy-text .progress { margin: 4px 0 2px; }
+.home-copy-ok { color: var(--secondary); }
+.home-copies-link { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* Filled in by the PWA issue; takes no space until then. */
+.home-install:empty { display: none; }
+
+@media (max-width: 599.98px) {
+  .home-hero-more { display: none; }
+  .home-copies-empty { display: none; }
+
+  .card.home-action { flex-direction: row; align-items: center; gap: 14px; padding: 16px; }
+  .home-action-long { display: none; }
+  .home-action-short { display: block; }
+  /* The button shrinks to a chevron; its ::after covers the card, so the whole row
+     is one large tap target with the button's own label. */
+  .home-action .button.home-action-go {
+    position: static;
+    flex: none;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--on-surface-var);
+  }
+  .home-action .button.home-action-go::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-card);
+  }
+  .home-action .button.home-action-go:focus-visible { outline: none; }
+  .home-action:has(.home-action-go:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .home-action .home-action-go .frame-icon { display: inline-flex; }
+  .home-action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* ── Send ──────────────────────────────────────────────────────────────── */
+/* Send screen for #68. Classes are prefixed `send-`. The link card is first in
+   the DOM; once the main area is wide enough the files move to the left of it
+   (`@container frame-main`). On phones the file list folds away once the link
+   is ready, and Stop sharing is pinned above the tab bar. */
+
+.send { flex: 1; display: flex; flex-direction: column; gap: var(--gap); width: 100%; }
+.title-row.send-head { margin-bottom: 0; }
+.send-drop-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .send-drop-hint { display: block; }
+}
+
+.send-layout { display: grid; gap: var(--gap); align-items: start; }
+.send-side { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+.send-side .attention { margin: 0; }
+@container frame-main (min-width: 600px) {
+  .send-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .send-files { grid-column: 1; grid-row: 1; }
+  .send-side { grid-column: 2; grid-row: 1; }
+}
+
+.send-link h2, .send-files h2 { margin: 0; font-size: 1.15rem; }
+.send-link > p { margin: 4px 0 12px; }
+.send-link-input { text-overflow: ellipsis; }
+.send-link-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.send-link-actions .button { flex: 1 1 160px; }
+.send-share, .send-add { gap: 8px; }
+.send-share .frame-icon svg, .send-add .frame-icon svg { width: 18px; height: 18px; }
+.send-link .warn { margin: 12px 0 0; }
+
+.send-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.send-pill.warn { color: var(--error); }
+.send-pill.muted { color: var(--on-surface-var); }
+/* Waiting is not a success yet: neutral, not the green of "Live". */
+.send-pill.neutral { color: var(--on-surface-var); }
+
+/* The QR code stays dark on light in every theme: scanners expect that contrast, so its
+   white and black are set on the SVG, the one exception to theme colours. */
+.send-qr {
+  width: min(220px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto 12px;
+  padding: 0;
+  border: 1px solid var(--outline-var);
+  border-radius: min(12px, var(--r-cap));
+  overflow: hidden;
+}
+.send-qr svg { display: block; }
+
+.send-files-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.send-files-head h2 { flex: 1; min-width: 0; }
+.send-files-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--on-surface-var);
+  cursor: pointer;
+}
+.send-files-toggle .frame-icon { transition: transform 0.15s; }
+.send-files-toggle.open .frame-icon { transform: rotate(180deg); }
+
+.send-file-list { margin: 0; padding: 0; list-style: none; }
+.send-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.send-file-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: min(12px, var(--r-cap));
+  background: var(--surface-high);
+  color: var(--on-surface-var);
+}
+.send-file-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.send-preparing .progress { margin: 4px 0 2px; }
+
+/* Stop sharing: pinned above the tab bar on phones, like Receive's actions. */
+.send-actions {
+  position: sticky;
+  bottom: var(--frame-bottom);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0;
+  background: var(--bg);
+}
+
+@media (max-width: 599.98px) {
+  .send-folded { display: none; }
+  /* Phones: Share is the main action, as in the mockup. Copy link stays the primary
+     button in the markup (the agent script finds it by colour at desktop width), so only
+     its look swaps here, and only where the browser offers Share. */
+  .send-link-actions .button.send-share {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+  .send-link-actions:has(.send-share) .button.send-copy {
+    background: var(--surface-lowest);
+    border-color: var(--outline);
+    color: var(--on-surface);
+  }
+}
+@media (min-width: 600px) {
+  .send-files-toggle { display: none; }
+  .send-actions { position: static; flex-direction: row; margin-top: 0; padding: 0; background: none; }
+}
+
+/* ── Surfaces ──────────────────────────────────────────────────────────── */
+
+.card {
+  background: var(--surface-low);
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-card);
+  padding: 20px;
+}
+.hero { padding: 24px; }
+.notice { border-color: var(--primary); }
+.title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.title-row h1, .title-row h2 { margin: 0; }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--r-cap);
+  background: var(--surface-high);
+  color: var(--secondary);
+  font: 600 0.72rem/1.6 var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.pill.ok { color: var(--secondary); }
+
+.files, .peers, .copies, .members, .messages { margin: 0 0 12px; padding: 0; list-style: none; }
+.file, .peer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.file.received { flex-direction: column; align-items: flex-start; }
+.peer { flex-direction: column; align-items: stretch; }
+.file-name { font-weight: 600; overflow-wrap: anywhere; }
+.members { display: flex; flex-wrap: wrap; gap: 6px; }
+.messages { display: grid; gap: 6px; max-height: 50dvh; overflow-y: auto; }
+.message .from { color: var(--primary); }
+.notice, .messages .notice { color: var(--on-surface-var); font-style: italic; }
+
+/* ── Text ──────────────────────────────────────────────────────────────── */
+
+.lead { font-size: 1.1rem; color: var(--on-surface-var); }
+.muted { color: var(--on-surface-var); }
+.small { font-size: 0.85rem; }
+.meta { color: var(--outline); font: 0.8rem/1.4 var(--font-mono); }
+.meta-link { color: var(--outline); }
+.mono { font-family: var(--font-mono); }
+.wrap { overflow-wrap: anywhere; }
+.error { color: var(--error); font-weight: 600; }
+.warn { color: var(--error); font-size: 0.9rem; }
+.busy::before {
+  content: "";
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 8px;
+  vertical-align: -0.1em;
+  border: 2px solid var(--secondary);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.report {
+  max-height: 40dvh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface-lowest);
+  border-radius: min(var(--r-control), var(--r-cap));
+  font: 0.75rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.attention {
+  margin: 0 0 12px;
+  padding: 14px;
+  border: 1px solid var(--primary);
+  border-radius: min(14px, var(--r-cap));
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.attention p { margin: 0 0 4px; font-size: 0.85rem; color: var(--on-surface-var); }
+.attention .attention-title { font-size: 1rem; font-weight: 700; color: var(--on-surface); }
+.attention-status.ok { color: var(--secondary); }
+.attention-status.warn { color: var(--error); }
+
+/* ── Controls ──────────────────────────────────────────────────────────── */
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 0 20px;
+  border: 1px solid var(--outline);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--on-surface);
+  font: 600 1rem/1 var(--font-ui);
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.small { min-height: 36px; padding: 0 12px; font-size: 0.85rem; }
+.button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+/* Secondary actions: a bordered button on the card surface. */
+.button.outline { background: var(--surface-lowest); border-color: var(--outline); color: var(--on-surface); }
+.button.danger { color: var(--error); border-color: var(--error); }
+.button:hover:not(:disabled) { filter: brightness(1.08); }
+.button:disabled { opacity: 0.5; cursor: not-allowed; }
+.button.wide { width: 100%; }
+@media (min-width: 640px) { .button.wide { width: auto; min-width: 240px; } }
+
+input:not([type="checkbox"]), select {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--outline);
+  border-radius: min(var(--r-control), var(--r-cap));
+  background: var(--surface-lowest);
+  color: var(--on-surface);
+  font: 1rem var(--font-ui);
+}
+input.mono { font-family: var(--font-mono); font-size: 0.9rem; }
+.link-form, .link-box { display: grid; gap: 8px; margin: 8px 0; }
+.composer { display: flex; gap: 8px; margin: 12px 0; }
+.check { display: flex; gap: 10px; align-items: center; min-height: var(--tap); }
+.check input { width: 22px; height: 22px; accent-color: var(--primary); }
+
+.progress {
+  width: 100%;
+  height: 12px;
+  margin: 8px 0 4px;
+  accent-color: var(--secondary);
+}
+
+/* ── Receive ───────────────────────────────────────────────────────────── */
+/* Receive screen for #68. Classes are prefixed `receive-`. Cards reflow on the
+   width of the main area (`@container frame-main`); only the pinned action bar
+   follows the viewport, because it has to match the phone tab bar of the frame. */
+
+.receive {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+}
+.receive-head { margin-bottom: 0; }
+
+.receive-link { max-width: 640px; }
+.receive-resume {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.receive-resume p { margin: 0; }
+.receive-resume p + p { margin-top: 4px; }
+.receive-tip { display: none; margin: 4px 0 0; }
+@media (hover: hover) and (pointer: fine) {
+  .receive-tip { display: block; }
+}
+
+.receive-body { display: grid; gap: var(--gap); }
+@container frame-main (min-width: 600px) {
+  .receive-split { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+.receive-summary { margin: 0 0 4px; color: var(--on-surface-var); font-size: 0.95rem; font-weight: 600; }
+.receive-percent { display: flex; align-items: baseline; gap: 10px; }
+.receive-percent-value { font-size: 2.6rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.receive-paused { color: var(--error); font-weight: 700; }
+.receive-bar.paused .progress { accent-color: var(--error); }
+.receive-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.receive-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.receive-pill.warn { color: var(--error); }
+.receive-pill.muted { color: var(--on-surface-var); }
+
+/* File rows: name and size on one line, then progress or state below. */
+.receive-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.receive-file .progress { grid-column: 1 / -1; margin: 4px 0 0; }
+.receive-file-state, .receive-file-where { grid-column: 1 / -1; color: var(--on-surface-var); font-size: 0.85rem; }
+.receive-file-state.ok { color: var(--secondary); }
+.receive-file-where { overflow-wrap: anywhere; }
+
+.receive-notice {
+  border-color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, var(--surface-low));
+}
+.receive-notice h2, .receive-help h2 { font-size: 1.05rem; }
+
+.receive-done { text-align: center; }
+.receive-done-mark { display: inline-flex; margin-bottom: 8px; color: var(--secondary); }
+.receive-done .pill { margin-bottom: 12px; }
+.receive-done .files { text-align: left; }
+
+/* Phones: the main action sits above the tab bar, in thumb reach. It is the last
+   thing in the screen, so `margin-top: auto` keeps it at the bottom of short pages. */
+.receive-actions {
+  position: sticky;
+  bottom: var(--frame-bottom);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0;
+  background: var(--bg);
+}
+@media (min-width: 600px) {
+  .receive-actions {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 0;
+    padding: 0;
+    background: none;
+  }
+}
+
+/* ── Copies ────────────────────────────────────────────────────────────── */
+/* Copies screen for #68. Classes are prefixed `copies-`. Each saved transfer is
+   a card; cards sit two across once the main area is wide enough
+   (`@container frame-main`). On phones every action is full width. */
+
+.copies-page { display: flex; flex-direction: column; gap: var(--gap); width: 100%; max-width: 1100px; margin: 0 auto; }
+.title-row.copies-head { margin-bottom: 0; }
+.copies-intro { margin: 0; max-width: 70ch; }
+.copies-locked { margin: 0; }
+.copies-empty { display: grid; justify-items: start; gap: 12px; }
+.copies-empty p { margin: 0; }
+
+.copies.copies-list { display: grid; gap: var(--gap); margin: 0; }
+.copies.copies-list:empty { display: none; }
+@container frame-main (min-width: 760px) {
+  .copies.copies-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+.copies-entry { display: grid; gap: 8px; min-width: 0; }
+.copies-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.copies-entry-title { flex: 1; min-width: 0; margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.copies-unfinished { color: var(--on-surface-var); }
+.copies-entry-total { margin: 0; }
+
+.copies-files { margin: 4px 0 0; padding: 0; list-style: none; }
+.copies-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-var);
+}
+.copies-file-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: min(12px, var(--r-cap));
+  background: var(--surface-high);
+  color: var(--on-surface-var);
+}
+.copies-file-text { display: grid; flex: 1 1 160px; gap: 2px; min-width: 0; }
+.copies-file-text .progress { margin: 4px 0 2px; }
+.copies-file-ok { color: var(--secondary); }
+
+.copies-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.copies-confirm { flex: 1 1 100%; margin: 0; font-weight: 600; }
+
+@media (max-width: 599.98px) {
+  .copies-actions { flex-direction: column; align-items: stretch; }
+  .copies-actions .button, .copies-file .copies-download { width: 100%; }
+}
+
+/* ── Accessibility ─────────────────────────────────────────────────────── */
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+.button.primary:focus-visible { outline-color: var(--secondary); }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  z-index: 100;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 1rem var(--font-ui);
+}
+.skip-link:focus { top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
