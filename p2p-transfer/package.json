@@ -9,7 +9,8 @@
     "build": "bash build-web.sh",
     "deploy": "cf deploy --prebuilt",
     "verify": "node verify-deployment.mjs",
-    "agent": "node agent/oxfer-agent.mjs"
+    "agent": "node agent/oxfer-agent.mjs",
+    "test:browser": "playwright test"
   },
   "devDependencies": {
     "cf": "1.0.0-beta.5",

@@ -18,3 +18,7 @@ target_wasm
 .lycheecache
 .idea
 Cargo.lock
+
+# Playwright artifacts
+/test-results/
+/playwright-report/

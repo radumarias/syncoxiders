@@ -1,0 +1,47 @@
+name: oxfer-browser
+
+on:
+  pull_request:
+    paths:
+      - "p2p-transfer/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - ".github/workflows/oxfer-browser.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: oxfer-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: p2p-transfer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: p2p-transfer/package-lock.json
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: target/
+          key: oxfer-wasm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('p2p-transfer/rust-toolchain', 'Cargo.lock', 'Cargo.toml', '*/Cargo.toml') }}
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: oxfer-browser-results
+          path: p2p-transfer/test-results/
+          if-no-files-found: ignore
