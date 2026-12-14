@@ -2288,7 +2288,7 @@ impl P2PTransfer {
                         let msg = logs
                             .back()
                             .cloned()
-                            .unwrap_or_else(|| "No logs yet…".into());
+                            .unwrap_or_else(|| Msg::NoLogsYet.text().into());
                         ui.add(
                             egui::Label::new(
                                 RichText::new(msg).color(tc.outline).monospace().size(12.0),
@@ -2304,7 +2304,7 @@ impl P2PTransfer {
                     let msg = logs
                         .back()
                         .cloned()
-                        .unwrap_or_else(|| "No logs yet…".into());
+                        .unwrap_or_else(|| Msg::NoLogsYet.text().into());
                     ui.label(RichText::new(msg).color(tc.outline).monospace().size(12.0));
                 }
             }
@@ -2316,16 +2316,18 @@ impl P2PTransfer {
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
                     ui.label(
-                        RichText::new(format!("Build {}", crate::BUILD_LABEL))
+                        RichText::new(Msg::BuildLabel.with(&[("label", &crate::BUILD_LABEL)]))
                             .color(tc.secondary)
                             .monospace()
                             .size(12.0),
                     );
                     ui.label(
-                        RichText::new(format!("Commit time: {}", crate::BUILD_COMMITTED_AT))
-                            .color(tc.secondary)
-                            .monospace()
-                            .size(12.0),
+                        RichText::new(
+                            Msg::BuildCommitTime.with(&[("time", &crate::BUILD_COMMITTED_AT)]),
+                        )
+                        .color(tc.secondary)
+                        .monospace()
+                        .size(12.0),
                     );
                     match logging::terminal_buffer().lock() {
                         Ok(logs) if !logs.is_empty() => {
@@ -2340,7 +2342,7 @@ impl P2PTransfer {
                         }
                         _ => {
                             ui.label(
-                                RichText::new("No logs yet…")
+                                RichText::new(Msg::NoLogsYet.text())
                                     .color(tc.outline_var)
                                     .monospace()
                                     .size(12.0),
@@ -2360,16 +2362,12 @@ impl P2PTransfer {
     fn show_agents_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("For agents", |ui| {
             ui.set_max_width(340.0);
-            ui.label(RichText::new("Let AI agents talk and send files").strong());
-            ui.label(
-                "Start a room and copy the agent link. Give it to your agent, and send the \
-                 same link to the other person for their agent. The link tells an agent how \
-                 to join this room, talk, and send files through it.",
-            );
+            ui.label(RichText::new(Msg::AgentsMenuTitle.text()).strong());
+            ui.label(Msg::AgentsMenuBody.text());
             ui.add_space(6.0);
             match &self.snap.chat {
                 Some(chat) if chat.links.is_some() => {
-                    if ui.button("Copy for agent").clicked() {
+                    if ui.button(Msg::CopyForAgent.text()).clicked() {
                         self.chat_view.copy_for_agent(ui.ctx(), chat);
                         ui.close();
                     }
@@ -2391,7 +2389,7 @@ impl P2PTransfer {
                         .receive
                         .as_ref()
                         .is_some_and(|r| r.progress.is_some()),
-                Button::new("Start a room for agents"),
+                Button::new(Msg::StartARoomForAgents.text()),
             )
             .clicked()
         {
@@ -2474,12 +2472,9 @@ impl P2PTransfer {
                     state.copied = Some(Copied::Link);
                 }
                 ui.label(
-                    RichText::new(
-                        "Anyone with this link can join while this page is open. Send it only \
-                         to people you trust.",
-                    )
-                    .color(tc.error)
-                    .size(12.0),
+                    RichText::new(Msg::ChatLinkTrustWarning.text())
+                        .color(tc.error)
+                        .size(12.0),
                 );
                 ui.add_space(12.0);
                 show_agent_prompt(ui, &tc, &chat, state);
@@ -2669,20 +2664,16 @@ fn show_agent_prompt(ui: &mut Ui, tc: &Tc, chat: &ChatSnapshot, state: &mut Chat
         ui.horizontal(|ui| {
             ui.label(RichText::new("💻").size(20.0).color(tc.secondary));
             ui.label(
-                RichText::new("Prompt for your AI agent")
+                RichText::new(Msg::AgentPromptTitle.text())
                     .strong()
                     .size(15.0)
                     .color(tc.on_surface),
             );
         });
         ui.label(
-            RichText::new(
-                "Paste it into Claude Code, Codex, Warp or any agent that can run commands. It \
-                 tells the agent how to join this room, talk, and send files. Each agent needs \
-                 its own copy.",
-            )
-            .color(tc.on_surface_var)
-            .size(13.0),
+            RichText::new(Msg::AgentPromptBody.text())
+                .color(tc.on_surface_var)
+                .size(13.0),
         );
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
