@@ -917,6 +917,75 @@ impl Drop for HashChangeListener {
 
 // ── Flows ────────────────────────────────────────────────────────────────────
 
+/// The page's fragment (`#...`), as the fragment guard in `index.html` holds it.
+///
+/// The guard takes the fragment out of the address bar before any other script runs, so a
+/// share link's ticket and capability never stay in `location` where history, session restore
+/// or an analytics beacon could read them. Without the guard (a page that does not load it),
+/// this falls back to `location.hash`.
+#[cfg(target_arch = "wasm32")]
+fn page_fragment() -> String {
+    use wasm_bindgen::JsCast as _;
+    let Some(window) = web_sys::window() else {
+        return String::new();
+    };
+    let get = js_sys::Reflect::get(&window, &"oxferFragment".into())
+        .ok()
+        .filter(|guard| guard.is_object())
+        .and_then(|guard| js_sys::Reflect::get(&guard, &"get".into()).ok())
+        .and_then(|get| get.dyn_into::<js_sys::Function>().ok());
+    match get {
+        Some(get) => get
+            .call0(&wasm_bindgen::JsValue::NULL)
+            .ok()
+            .and_then(|value| value.as_string())
+            .unwrap_or_default(),
+        None => window.location().hash().unwrap_or_default(),
+    }
+}
+
+/// Replace the page's fragment (`""` or `#...`) without putting it in the URL.
+///
+/// Without the fragment guard, falls back to `history.replaceState`.
+#[cfg(target_arch = "wasm32")]
+fn set_page_fragment(hash: &str) {
+    use wasm_bindgen::JsCast as _;
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let set = js_sys::Reflect::get(&window, &"oxferFragment".into())
+        .ok()
+        .filter(|guard| guard.is_object())
+        .and_then(|guard| js_sys::Reflect::get(&guard, &"set".into()).ok())
+        .and_then(|set| set.dyn_into::<js_sys::Function>().ok());
+    match set {
+        Some(set) => {
+            let _ = set.call1(&wasm_bindgen::JsValue::NULL, &hash.into());
+        }
+        None => {
+            let location = window.location();
+            let url = format!(
+                "{}{}{hash}",
+                location.pathname().unwrap_or_default(),
+                location.search().unwrap_or_default()
+            );
+            if let Ok(history) = window.history() {
+                let _ =
+                    history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url));
+            }
+        }
+    }
+}
+
+/// The route [`P2PTransfer::check_fragment_change`] compares: path plus logical fragment.
+#[cfg(target_arch = "wasm32")]
+fn page_route() -> String {
+    let path = web_sys::window()
+        .and_then(|window| window.location().pathname().ok())
+        .unwrap_or_default();
+    format!("{path}{}", page_fragment())
+}
+
 impl P2PTransfer {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -1218,10 +1287,7 @@ impl P2PTransfer {
     fn dev_flag(&self) -> bool {
         #[cfg(target_arch = "wasm32")]
         {
-            web_sys::window()
-                .and_then(|w| w.location().hash().ok())
-                .map(|hash| Node::parse_fragment(&hash).dev)
-                .unwrap_or(false)
+            Node::parse_fragment(&page_fragment()).dev
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -1523,17 +1589,18 @@ impl P2PTransfer {
 
     /// Accept each new URL fragment, including navigation within the already-open page.
     ///
-    /// A fragment never reaches a server, but it does stay on the machine — URL bar, history,
-    /// session restore, a pasted screenshot. The ticket and the capability are removed
-    /// immediately; the QA flags stay so a reload keeps them (design §4.7.1).
+    /// A fragment never reaches a server, but it would stay on the machine — URL bar, history,
+    /// session restore, a pasted screenshot — and be readable by any script through
+    /// `location`. The fragment guard in `index.html` takes it out of the URL before any other
+    /// script runs; this reads it from there ([`page_fragment`]). The ticket and capability are
+    /// then dropped from that copy too, and only the QA flags stay (design §4.7.1). A reload
+    /// no longer keeps those flags.
     #[cfg(target_arch = "wasm32")]
     fn check_fragment_change(&mut self) {
         let Some(window) = web_sys::window() else {
             return;
         };
-        let Ok(hash) = window.location().hash() else {
-            return;
-        };
+        let hash = page_fragment();
         let path = window.location().pathname().unwrap_or_default();
         let route = format!("{path}{hash}");
         if self.last_fragment.as_ref() == Some(&route) {
@@ -1573,6 +1640,7 @@ impl P2PTransfer {
             if let Ok(history) = window.history() {
                 let _ = history.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url));
             }
+            set_page_fragment("");
             self.last_fragment = None;
         }
         self.reset_peer_diagnostics();
@@ -1589,22 +1657,14 @@ impl P2PTransfer {
             return;
         };
         if let Some(raw) = hash.strip_prefix("#diagnostics=") {
-            // Remove the ephemeral peer ticket from browser history immediately.
-            if let Ok(history) = window.history() {
-                let href = window.location().href().unwrap_or_default();
-                let base = href.split('#').next().unwrap_or(&href);
-                let scrubbed = if window.location().pathname().ok().as_deref() == Some("/diags") {
-                    base.to_string()
-                } else {
-                    format!("{base}#diagnostics")
-                };
-                let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&scrubbed));
+            // Drop the ephemeral peer ticket from the page's fragment immediately (the
+            // fragment guard already kept it out of the URL and history).
+            if window.location().pathname().ok().as_deref() == Some("/diags") {
+                set_page_fragment("");
+            } else {
+                set_page_fragment("#diagnostics");
             }
-            self.last_fragment = Some(format!(
-                "{}{}",
-                window.location().pathname().unwrap_or_default(),
-                window.location().hash().unwrap_or_default()
-            ));
+            self.last_fragment = Some(page_route());
             self.reset_peer_diagnostics();
             let mut peer = self.diagnostic_peer.lock().unwrap();
             match raw.parse::<EndpointTicket>() {
@@ -1632,6 +1692,7 @@ impl P2PTransfer {
             if let Ok(history) = window.history() {
                 let _ = history.replace_state_with_url(&JsValue::NULL, "", Some("/diags"));
             }
+            set_page_fragment("");
             self.last_fragment = Some("/diags".into());
             self.reset_peer_diagnostics();
             self.diagnostic_peer.lock().unwrap().outcome =
@@ -1671,23 +1732,17 @@ impl P2PTransfer {
             keep.push(format!("win={}", bytes / (1024 * 1024)));
         }
 
-        let href = window.location().href().unwrap_or_default();
-        let base = href.split('#').next().unwrap_or(&href).to_string();
-        let scrubbed = if keep.is_empty() {
-            base
+        let current = window.location().href().unwrap_or_default();
+        let base = current.split('#').next().unwrap_or(&current);
+        let href = format!("{base}{hash}");
+        if keep.is_empty() {
+            set_page_fragment("");
         } else {
-            format!("{base}#{}", keep.join("&"))
-        };
-        if let Ok(history) = window.history() {
-            let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&scrubbed));
+            set_page_fragment(&format!("#{}", keep.join("&")));
         }
-        // replaceState does not fire hashchange. Remember the scrubbed value now so opening
-        // the same original link again is still treated as a new navigation.
-        self.last_fragment = Some(format!(
-            "{}{}",
-            window.location().pathname().unwrap_or_default(),
-            window.location().hash().unwrap_or_default()
-        ));
+        // Remember the scrubbed value now so opening the same original link again is still
+        // treated as a new navigation.
+        self.last_fragment = Some(page_route());
 
         self.reset_peer_diagnostics();
         self.start_receive(&href);
@@ -2612,6 +2667,21 @@ fn show_how_it_works(ui: &mut Ui, tc: &Tc) {
                     )
                     .wrap(),
                 );
+                ui.add_space(6.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "Cloudflare, our host, processes IP addresses and basic request data \
+                             (such as browser type and the page requested) to deliver and protect \
+                             the site. We use Cloudflare Web Analytics, which sets no cookies and \
+                             does not track you across sites. The secret part of a share link \
+                             (after #) is never sent to our host or to analytics.",
+                        )
+                        .color(tc.on_surface_var)
+                        .size(13.0),
+                    )
+                    .wrap(),
+                );
                 ui.add_space(16.0);
 
                 if compact {
@@ -2719,6 +2789,7 @@ impl P2PTransfer {
                         history.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some("/"));
                 }
             }
+            set_page_fragment("");
             self.last_fragment = None;
             self.stop_peer_diagnostics();
         }
@@ -3964,6 +4035,7 @@ impl P2PTransfer {
                                             Some("/"),
                                         );
                                     }
+                                    set_page_fragment("");
                                     self.last_fragment = None;
                                 }
                             }

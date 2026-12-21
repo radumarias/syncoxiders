@@ -98,7 +98,10 @@ their futures are `!Send`; do not add a `Send` bound to `Source` or `Sink`.
 ## Invariants
 
 - Share links contain a bearer capability in the fragment. Never log or put it
-  in a query string.
+  in a query string. The fragment guard, the first script in `index.html`'s
+  `<head>`, moves the fragment out of the URL before any other script runs
+  (Cloudflare Web Analytics' beacon included); read and change it with
+  `page_fragment`/`set_page_fragment` in `src/app.rs`, never `location.hash`.
 - Peer frame lengths and manifest counts are bounded before allocation.
 - Peer filenames go through the shared `sanitize_name` policy and are never
   joined as paths directly.

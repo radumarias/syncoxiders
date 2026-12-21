@@ -21,6 +21,9 @@ Untrusted:
   contents or capabilities, or alter data undetected.
 - Share links opened by the receiver: a crafted fragment (`src/node.rs` link parsing, `cap_from_hex` in
   `src/protocol.rs` and the `hex` codec in `src/blob_store.rs`) is attacker controlled.
+- Cloudflare Web Analytics (`index.html` loads its beacon from `static.cloudflareinsights.com`): a third-party
+  script on the app's origin. The fragment guard at the top of `index.html` must take the share link's
+  fragment out of `location` before that script runs, and the app reads it only through `window.oxferFragment`.
 - Diagnostics peer-test links (`/diags` handling in `src/app.rs`) and the diagnostics endpoint they name
   (`DiagnosticNode` in `src/node.rs`), which anyone holding such a link can dial.
 - Theme files imported into the theme lab (`theme.html`, deployed on the app's origin): they are meant to be
