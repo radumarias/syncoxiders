@@ -6,6 +6,50 @@
 <meta name="description" content="Oxfer sends files directly between two browsers, encrypted, with no cloud copy. This page is an app shell drawn by WebAssembly. A link with a #endpoint…&amp;cap=… fragment is a share link to receive from; one with #chat&amp;… is a chat room to join; the bare origin is where sending starts. Automation: /llms.txt">
 
 <head>
+    <script>
+        // Fragment guard. Runs first, before any other script on the page.
+        //
+        // A share or chat link carries its endpoint ticket and bearer capability
+        // in the fragment (#...). Take it out of the address bar at once, so it is
+        // not in history, session restore or a screenshot, and so that no other
+        // script (Cloudflare Web Analytics included) can ever read it from
+        // `location`. The app reads it, and keeps its non-secret flags, through
+        // `window.oxferFragment` instead.
+        (() => {
+            const devReloadKey = 'oxfer-dev-reload-fragment';
+            let hash = '';
+            const take = () => {
+                if (!location.hash) return;
+                hash = location.hash;
+                history.replaceState(history.state, '', location.pathname + location.search);
+            };
+            take();
+            // `#dev` reloads the page once after clearing caches (below), and hands
+            // the fragment over in sessionStorage rather than putting it back in the URL.
+            try {
+                const carried = sessionStorage.getItem(devReloadKey);
+                if (carried !== null) {
+                    sessionStorage.removeItem(devReloadKey);
+                    if (!hash) hash = carried;
+                }
+            } catch (_) { /* storage disabled: the flag is simply lost */ }
+            // Registered before any other listener, so a pasted link is gone from
+            // the URL before anything else sees the event.
+            // A fragment navigation fires popstate and then hashchange; the
+            // first one takes the fragment and the second finds none. Every
+            // history entry is stored without a fragment, so moving back or
+            // forward to one with none means the logical fragment is empty.
+            addEventListener('popstate', () => { if (location.hash) take(); else hash = ''; });
+            addEventListener('hashchange', take);
+            window.oxferFragment = Object.freeze({
+                get: () => hash,
+                set: value => { hash = String(value); },
+                carryAcrossReload: value => {
+                    try { sessionStorage.setItem(devReloadKey, value); } catch (_) { }
+                },
+            });
+        })();
+    </script>
     <title>Oxfer</title>
 
     <link data-trunk rel="rust" data-wasm-opt="2" />
@@ -167,10 +211,12 @@
     </div>
 
     <script>
-        // Capture the full href before the wasm app can scrub the fragment
-        // (it removes the ticket/cap once it has read them, §4.7.1).
-        const orig = location.href;
-        const flags = location.hash.slice(1).split('&');
+        // The fragment guard in <head> has already moved the fragment out of
+        // the URL; read it from there.
+        // Keep the whole fragment: the app may trim it to its flags before
+        // the #dev reload below runs.
+        const origFragment = window.oxferFragment.get();
+        const flags = origFragment.slice(1).split('&');
 
         if ('serviceWorker' in navigator) {
             if (flags.includes('dev')) {
@@ -188,11 +234,9 @@
                     if (wasControlled) {
                         // Reloads at most once: after unregister, there is no
                         // controller left, so this branch is not re-entered.
-                        // Restore the original href immediately before
-                        // reloading — replaceState + reload run in one
-                        // synchronous task, so the wasm's fragment scrub can
-                        // never interleave between them.
-                        history.replaceState(null, '', orig);
+                        // The fragment crosses the reload in sessionStorage,
+                        // never in the URL.
+                        window.oxferFragment.carryAcrossReload(origFragment);
                         location.reload();
                     }
                 });
@@ -208,6 +252,7 @@
             }
         }
     </script>
+    <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "1bcde58c76e74efcb1ab3f9899c4879c"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 
 </html>

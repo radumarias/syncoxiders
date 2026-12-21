@@ -4,7 +4,7 @@
 // `p2p-transfer_bg.wasm` never changes filename between builds — a
 // cache-first shell would shadow every later `trunk serve`/`trunk build`
 // forever. See CLAUDE.md and design §4.10.1.
-const cacheName = 'oxfer-v3';
+const cacheName = 'oxfer-v4';
 const shellSuffixes = ['/', '/index.html', '/p2p-transfer.js', '/p2p-transfer_bg.wasm', '/theme.html'];
 
 /* Take over immediately; activate() clears stale caches before this worker
@@ -180,6 +180,11 @@ function isShellRequest(request, pathname) {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+
+  // Cross-origin requests (Cloudflare Web Analytics' beacon script and its
+  // reports to cloudflareinsights.com, relay probes) go straight to the
+  // network: never cached, answered from cache, or rewritten here.
+  if (url.origin !== self.location.origin) return;
 
   if (isDownloadRoute(url)) {
     const token = url.pathname.slice(downloadPrefix.pathname.length);
